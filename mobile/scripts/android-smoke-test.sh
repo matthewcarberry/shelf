@@ -144,6 +144,22 @@ if ! printf '%s\n' "$sessions" | grep -q -E "state=PlaybackState \{state=(PLAYIN
 fi
 echo "::notice title=5. Playing::Android reports Shelf's media session as PLAYING."
 
+# The session can say PLAYING while the audio is stuck, so check that the position moves.
+position() {
+  printf '%s\n' "$(adb shell dumpsys media_session)" | grep -m1 -oE "state=PlaybackState \{state=[^,]*, position=[0-9]+" | grep -oE "[0-9]+$"
+}
+first=$(position)
+sleep 10
+second=$(position)
+dump
+shot still-playing
+echo "::notice title=6. Position::Media session position went from ${first:-?} ms to ${second:-?} ms. Screen: $(screen_text)"
+if [ -z "$first" ] || [ -z "$second" ] || [ "$second" -le "$first" ]; then
+  adb logcat -d > "$out/logcat.txt"
+  echo "::warning title=Player log::$(grep -iE 'ExoPlayer|trackplayer|MediaCodec|AudioTrack|PlaybackException|HttpDataSource' "$out/logcat.txt" | grep -iE 'error|exception|fail' | head -8 | tr '\n' ' ' | cut -c1-1500)"
+  fail "Playback position did not advance."
+fi
+
 adb logcat -d > "$out/logcat.txt"
 if [ -z "$(adb shell pidof "$pkg")" ] || grep -q "FATAL EXCEPTION" "$out/logcat.txt"; then
   fail "Shelf crashed during the check."
