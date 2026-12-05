@@ -160,6 +160,20 @@ if [ -z "$first" ] || [ -z "$second" ] || [ "$second" -le "$first" ]; then
   echo "--- Audio players (dumpsys audio)"; adb shell dumpsys audio | grep -iE "AudioPlaybackConfiguration|state:" | head -20
   echo "--- Media session"; adb shell dumpsys media_session | grep -A3 -i "package=$pkg" | head -30
   echo "--- App log"; app_pid=$(adb shell pidof "$pkg"); [ -n "$app_pid" ] && grep " $app_pid " "$out/logcat.txt" | grep -vE "chatty|OpenGLRenderer|EGL_emulation" | tail -150
+  # Is the JavaScript thread still responsive? Open the speed panel and look for it.
+  speed_xy=$(find_node "1×") && adb shell input tap $speed_xy && sleep 3 && dump
+  echo "::notice title=JS responsive check::After tapping the speed button: $(screen_text)"
+  echo "::notice title=Player state::isPlaying events vs native: $(adb shell dumpsys media_session | grep -m2 -oE 'state=PlaybackState \{state=[^,]*, position=[0-9]+' | paste -sd ' ' -)"
+  # Thread dump of the app, to see what the JS and main threads are doing.
+  adb root > /dev/null 2>&1; sleep 2
+  app_pid=$(adb shell pidof "$pkg")
+  if [ -n "$app_pid" ]; then
+    adb shell kill -3 "$app_pid"; sleep 4
+    trace=$(adb shell ls -t /data/anr 2> /dev/null | head -1)
+    [ -n "$trace" ] && adb shell cat "/data/anr/$trace" > "$out/traces.txt"
+    echo "--- Thread dump (main and JS threads)"
+    awk '/^"(main|mqt_v_js|mqt_js|mqt_v_native|mqt_native_modules)"/{p=1;n=0} p{print; n++} n>35{p=0}' "$out/traces.txt" 2> /dev/null | head -160
+  fi
   echo "::warning title=Player log::$(grep -iE 'ExoPlayer|trackplayer|MediaCodec|AudioTrack|PlaybackException|HttpDataSource' "$out/logcat.txt" | grep -iE 'error|exception|fail' | head -8 | tr '\n' ' ' | cut -c1-1500)"
   fail "Playback position did not advance."
 fi
