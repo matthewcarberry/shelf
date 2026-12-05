@@ -76,21 +76,24 @@ tap_text() {
   adb shell input tap $xy
 }
 
+hide_keyboard() {
+  if adb shell dumpsys input_method | grep -q "mInputShown=true"; then
+    adb shell input keyevent KEYCODE_BACK
+    sleep 1
+  fi
+}
+
 type_into_field() {
   local xy
+  # The keyboard resizes the screen, so read positions afresh with it closed.
+  hide_keyboard
+  dump
   xy=$(find_node android.widget.EditText "$1") || fail "Could not find text field $1."
   adb shell input tap $xy
   sleep 1
   adb shell input keyevent KEYCODE_MOVE_END
   adb shell input keyevent $(printf 'KEYCODE_DEL %.0s' $(seq 1 60))
   adb shell input text "$2"
-}
-
-hide_keyboard() {
-  if adb shell dumpsys input_method | grep -q "mInputShown=true"; then
-    adb shell input keyevent KEYCODE_BACK
-    sleep 1
-  fi
 }
 
 # 1. Install and open.
@@ -107,6 +110,8 @@ type_into_field 1 "$username"
 type_into_field 2 "$password"
 hide_keyboard
 dump
+shot filled-in
+echo "::notice title=2a. Sign-in form::$(screen_text)"
 tap_text "Sign in"
 wait_for "Audio" 60 || fail "Signing in to $server did not reach the home screen."
 sleep 3
