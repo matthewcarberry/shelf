@@ -167,11 +167,19 @@ jobs:
         run: rm -rf "$RUNNER_TEMP/keys"
 
   smoke-test:
-    name: Sign in and play on an emulator
+    name: Sign in and play on Android ${{ matrix.android }}
     needs: apk
     if: github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - android: 14
+            api: 34
+          - android: 17
+            api: 37
     steps:
       - uses: actions/checkout@v5
 
@@ -213,7 +221,7 @@ jobs:
       - name: Install Shelf, sign in and play an audiobook
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           disable-animations: true
@@ -229,6 +237,6 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: android-smoke-test
+          name: android-smoke-test-${{ matrix.android }}
           path: ${{ runner.temp }}/smoke
           retention-days: 14

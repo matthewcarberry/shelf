@@ -27,7 +27,7 @@ Shelf for Android is not in the Play Store. GitHub builds the APK:
 
 To install it, open the release page on the phone, tap the `.apk`, and allow your browser to install unknown apps when Android asks. To update, install the newer APK over the old one: sign-in and downloads are kept. That only works while every APK is signed with the same key, so the release key lives in the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Without those secrets the workflow signs with the debug key and says so in a warning; such an APK can't update one signed with the release key (uninstall first).
 
-The APK holds code for 64-bit and 32-bit ARM phones and for x86_64 (emulators and Chromebooks). Each run also installs it on an Android 14 emulator, signs in to a test Shelf server started on the runner, opens the Audio tab and plays a generated audiobook with the native player; it fails if any step does not work, and keeps screenshots of each step as the `android-smoke-test` artifact.
+The APK holds code for 64-bit and 32-bit ARM phones and for x86_64 (emulators and Chromebooks). Each run also installs it on Android 14 and Android 17 emulators, signs in to a test Shelf server started on the runner, opens the Audio tab and plays a generated audiobook with the native player; it fails if any step does not work, and keeps screenshots of each step as the `android-smoke-test` artifact.
 
 ## Development
 
