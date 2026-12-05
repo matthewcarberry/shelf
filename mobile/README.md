@@ -16,7 +16,18 @@ Shelf Mobile is the shared React Native client for iOS and Android. It connects 
 
 The mobile app requires the mobile authentication and progress endpoints in the adjacent Shelf server source. Deploy the root application before testing the client.
 
-The default coordination endpoint is `https://shelf-stream.com`. A different HTTPS Shelf endpoint can be entered on the login screen. After login, the More screen lists every available server and switches by exchanging a short-lived, server-scoped ticket at the destination node; successful per-server sessions are retained in encrypted device storage. iOS permits local network discovery but intentionally does not allow arbitrary insecure HTTP traffic. Android debug builds can use HTTP; production should use HTTPS.
+The default coordination endpoint is `https://shelf-stream.com`. A different HTTPS Shelf endpoint can be entered on the login screen. After login, the More screen lists every available server and switches by exchanging a short-lived, server-scoped ticket at the destination node; successful per-server sessions are retained in encrypted device storage. iOS permits local network discovery but intentionally does not allow arbitrary insecure HTTP traffic. Android builds, including the side-loaded release APK, also accept an `http://` address such as `http://192.168.0.83:9191` on the home network; use HTTPS anywhere else.
+
+## Installing on Android (side-load)
+
+Shelf for Android is not in the Play Store. GitHub builds the APK:
+
+- Every Shelf release gets a `shelf-X.Y.Z.apk` attached on its page under **Releases** on GitHub (built from that release by `.github/workflows/android.yml`).
+- Every push that changes `mobile/` builds one too, kept for 14 days as the `shelf-android` artifact on that workflow run's page (it downloads as a zip holding the APK).
+
+To install it, open the release page on the phone, tap the `.apk`, and allow your browser to install unknown apps when Android asks. To update, install the newer APK over the old one: sign-in and downloads are kept. That only works while every APK is signed with the same key, so the release key lives in the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Without those secrets the workflow signs with the debug key and says so in a warning; such an APK can't update one signed with the release key (uninstall first).
+
+The APK holds code for 64-bit and 32-bit ARM phones and for x86_64 (emulators and Chromebooks). Each run also installs it on an Android 14 emulator, signs in to a test Shelf server started on the runner, opens the Audio tab and plays a generated audiobook with the native player; it fails if any step does not work, and keeps screenshots of each step as the `android-smoke-test` artifact.
 
 ## Development
 

@@ -1,35 +1,146 @@
 #!/usr/bin/env bash
-# Installs the APK on a running emulator, opens Shelf and checks that it starts
-# without crashing. Used by .github/workflows/android.yml. Usage: android-smoke-test.sh <apk> <out-dir>
+# End-to-end check of the Android APK on a running emulator, used by
+# .github/workflows/android.yml. It installs the APK, signs in to a real Shelf server
+# (the workflow starts one on the runner, reachable from the emulator at 10.0.2.2),
+# opens the Audio tab, opens the test audiobook and plays it with the native player.
+#
+# Usage: android-smoke-test.sh <apk> <out-dir> <server-url> <username> <password> <audiobook-title>
 set -uo pipefail
-apk=$1
-out=$2
+apk=$1 out=$2 server=$3 username=$4 password=$5 title=$6
 pkg=com.shelfstream.mobile
 mkdir -p "$out"
+step=0
 
-adb install -r "$apk" || { echo "::error::The APK did not install."; exit 1; }
+dump() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb exec-out cat /sdcard/ui.xml > "$out/ui.xml" 2> /dev/null
+}
+
+screen_text() {
+  grep -o -E '(text|content-desc)="[^"]+"' "$out/ui.xml" 2> /dev/null | sed -E 's/^[a-z-]+="//;s/"$//' | paste -sd '|' -
+}
+
+shot() {
+  step=$((step + 1))
+  adb exec-out screencap -p > "$out/$step-$1.png"
+}
+
+fail() {
+  dump
+  shot failure
+  adb logcat -d > "$out/logcat.txt"
+  echo "::error title=Android check failed::$1 Screen shows: $(screen_text)"
+  if grep -q "FATAL EXCEPTION" "$out/logcat.txt"; then
+    echo "::error title=Crash::$(grep -m1 -A4 'FATAL EXCEPTION' "$out/logcat.txt" | tr '\n' ' ' | cut -c1-900)"
+  fi
+  exit 1
+}
+
+# Prints the centre "x y" of the first node whose text or content-desc equals $1 exactly,
+# or of the Nth (0-based) node of class $1 when $2 is given.
+find_node() {
+  python3 - "$out/ui.xml" "$@" <<'PY'
+import re, sys
+import xml.etree.ElementTree as ET
+path, key = sys.argv[1], sys.argv[2]
+index = int(sys.argv[3]) if len(sys.argv) > 3 else None
+try:
+    nodes = list(ET.parse(path).iter("node"))
+except Exception:
+    sys.exit(1)
+if index is None:
+    matches = [n for n in nodes if key in (n.get("text"), n.get("content-desc"))]
+else:
+    matches = [n for n in nodes if n.get("class") == key][index:index + 1]
+if not matches:
+    sys.exit(1)
+x1, y1, x2, y2 = map(int, re.findall(r"\d+", matches[0].get("bounds")))
+print((x1 + x2) // 2, (y1 + y2) // 2)
+PY
+}
+
+# Waits up to $2 seconds for text $1 to appear on screen.
+wait_for() {
+  local deadline=$((SECONDS + ${2:-45}))
+  while [ $SECONDS -lt $deadline ]; do
+    dump
+    find_node "$1" > /dev/null && return 0
+    sleep 2
+  done
+  return 1
+}
+
+tap_text() {
+  local xy
+  xy=$(find_node "$1") || fail "Could not find \"$1\" to tap."
+  adb shell input tap $xy
+}
+
+type_into_field() {
+  local xy
+  xy=$(find_node android.widget.EditText "$1") || fail "Could not find text field $1."
+  adb shell input tap $xy
+  sleep 1
+  adb shell input keyevent KEYCODE_MOVE_END
+  adb shell input keyevent $(printf 'KEYCODE_DEL %.0s' $(seq 1 60))
+  adb shell input text "$2"
+}
+
+hide_keyboard() {
+  if adb shell dumpsys input_method | grep -q "mInputShown=true"; then
+    adb shell input keyevent KEYCODE_BACK
+    sleep 1
+  fi
+}
+
+# 1. Install and open.
+adb install -r "$apk" > /dev/null || { echo "::error::The APK did not install."; exit 1; }
 adb logcat -c
-adb shell am start -W -n "$pkg/.MainActivity"
-sleep 30
+adb shell am start -W -n "$pkg/.MainActivity" > /dev/null
+wait_for "Sign in" 60 || fail "The sign-in screen did not appear."
+shot sign-in
+echo "::notice title=1. Opened::$(screen_text)"
 
-adb exec-out screencap -p > "$out/screen.png"
-adb shell uiautomator dump /sdcard/ui.xml > /dev/null && adb pull /sdcard/ui.xml "$out/ui.xml" > /dev/null
+# 2. Sign in to the test server.
+type_into_field 0 "$server"
+type_into_field 1 "$username"
+type_into_field 2 "$password"
+hide_keyboard
+dump
+tap_text "Sign in"
+wait_for "Audio" 60 || fail "Signing in to $server did not reach the home screen."
+sleep 3
+dump
+shot home
+echo "::notice title=2. Signed in::$(screen_text)"
+
+# 3. Audiobooks list.
+tap_text "Audio"
+wait_for "$title" 30 || fail "The Audio tab does not list \"$title\"."
+shot audiobooks
+echo "::notice title=3. Audio tab::$(screen_text)"
+
+# 4. Open the audiobook and play it.
+tap_text "$title"
+wait_for "Track 1 of 1" 45 || fail "The player did not open for \"$title\"."
+sleep 3
+dump
+if find_node "Play" > /dev/null; then
+  tap_text "Play"
+fi
+sleep 12
+dump
+shot playing
+echo "::notice title=4. Player::$(screen_text)"
+sessions=$(adb shell dumpsys media_session)
+printf '%s\n' "$sessions" > "$out/media_session.txt"
+if ! printf '%s\n' "$sessions" | grep -q -E "state=PlaybackState \{state=(PLAYING|3)"; then
+  fail "The audiobook is not playing (no PLAYING media session for Shelf)."
+fi
+echo "::notice title=5. Playing::Android reports Shelf's media session as PLAYING."
+
 adb logcat -d > "$out/logcat.txt"
-adb logcat -d -b crash > "$out/crash.txt"
-
-text=$(grep -o 'text="[^"]\+"' "$out/ui.xml" 2>/dev/null | sed 's/^text="//;s/"$//' | paste -sd '|' -)
-echo "::notice title=Text on screen after launch::${text:-none}"
-
-status=0
-if [ -z "$(adb shell pidof "$pkg")" ]; then
-  echo "::error::Shelf is not running 30 seconds after launch."
-  status=1
+if [ -z "$(adb shell pidof "$pkg")" ] || grep -q "FATAL EXCEPTION" "$out/logcat.txt"; then
+  fail "Shelf crashed during the check."
 fi
-if grep -q -E "FATAL EXCEPTION|AndroidRuntime: Process: $pkg" "$out/crash.txt" "$out/logcat.txt"; then
-  echo "::error::Shelf crashed: $(grep -m1 -A3 'FATAL EXCEPTION' "$out/crash.txt" "$out/logcat.txt" | tr '\n' ' ' | cut -c1-900)"
-  status=1
-fi
-if grep -q -E "ReactNativeJS.*(Error|Invariant)|Unhandled JS Exception" "$out/logcat.txt"; then
-  echo "::warning::JavaScript errors: $(grep -m3 -E 'ReactNativeJS.*(Error|Invariant)|Unhandled JS Exception' "$out/logcat.txt" | tr '\n' ' ' | cut -c1-900)"
-fi
-exit $status
+echo "All Android checks passed."

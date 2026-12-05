@@ -22,7 +22,7 @@ export function HomeScreen({session, books, refreshing, onRefresh, onOpen}: Prop
       style={styles.root}
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.pink} />}>
-      <Text style={styles.eyebrow}>SHELFSTREAM</Text>
+      <Text style={styles.eyebrow}>SHELF</Text>
       <Text style={styles.heading}>Good reading.</Text>
       {continueBooks.length ? (
         <Section title="Continue">
