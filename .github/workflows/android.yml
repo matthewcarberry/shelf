@@ -130,12 +130,12 @@ jobs:
             echo "SHELF_RELEASE_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
-      # Phones only: 64-bit and 32-bit ARM. Emulators (x86) are left out to halve the size.
+      # Phones (64- and 32-bit ARM) plus x86_64 so the smoke test can run it on an emulator.
       - name: Build release APK
         if: steps.go.outputs.build == 'true'
         working-directory: mobile/android
         run: |
-          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
           version=$(node -p "require('../package.json').version")
           mkdir -p "$RUNNER_TEMP/out"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/shelf-$version.apk"
@@ -146,7 +146,7 @@ jobs:
         if: steps.go.outputs.build == 'true'
         run: |
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$apksigner" verify --print-certs "$APK" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          "$apksigner" verify --verbose --print-certs "$APK" | grep -iE "verified|certificate (DN|SHA-256)"
 
       - uses: actions/upload-artifact@v5
         if: steps.go.outputs.build == 'true' && github.event_name != 'workflow_run'
@@ -165,3 +165,40 @@ jobs:
         if: always()
         working-directory: .
         run: rm -rf "$RUNNER_TEMP/keys"
+
+  smoke-test:
+    name: Open the APK on an emulator
+    needs: apk
+    if: github.event_name != 'workflow_run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: shelf-android
+          path: ${{ runner.temp }}/apk
+
+      - name: Enable KVM
+        working-directory: .
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install, open and check Shelf
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: mobile/scripts/android-smoke-test.sh "$(ls ${{ runner.temp }}/apk/*.apk | head -1)" "${{ runner.temp }}/smoke"
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: android-smoke-test
+          path: ${{ runner.temp }}/smoke
+          retention-days: 14
