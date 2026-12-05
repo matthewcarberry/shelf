@@ -231,6 +231,9 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          # The default options include -noaudio; without an audio device the player's
+          # clock can stall, so keep audio on.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
           script: mobile/scripts/android-smoke-test.sh "$(ls ${{ runner.temp }}/apk/*.apk | head -1)" "${{ runner.temp }}/smoke" http://10.0.2.2:9191 tester smoke-pass-123 "Smoke Test Audiobook"
 
       - name: Show what the app asked the server for

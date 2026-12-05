@@ -157,6 +157,9 @@ shot still-playing
 echo "::notice title=6. Position::Elapsed time went from ${first:-?}s to ${second:-?}s. Screen: $(screen_text)"
 if [ -z "$first" ] || [ -z "$second" ] || [ "$second" -le "$first" ]; then
   adb logcat -d > "$out/logcat.txt"
+  echo "--- Audio players (dumpsys audio)"; adb shell dumpsys audio | grep -iE "AudioPlaybackConfiguration|state:" | head -20
+  echo "--- Media session"; adb shell dumpsys media_session | grep -A3 -i "package=$pkg" | head -30
+  echo "--- App log"; app_pid=$(adb shell pidof "$pkg"); [ -n "$app_pid" ] && grep " $app_pid " "$out/logcat.txt" | grep -vE "chatty|OpenGLRenderer|EGL_emulation" | tail -150
   echo "::warning title=Player log::$(grep -iE 'ExoPlayer|trackplayer|MediaCodec|AudioTrack|PlaybackException|HttpDataSource' "$out/logcat.txt" | grep -iE 'error|exception|fail' | head -8 | tr '\n' ' ' | cut -c1-1500)"
   fail "Playback position did not advance."
 fi
