@@ -1,3 +1,62 @@
+diff --git a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerModule.kt b/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerModule.kt
+index 54ea617..5673647 100644
+--- a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerModule.kt
++++ b/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerModule.kt
+@@ -58,6 +58,7 @@ class TrackPlayerModule internal constructor(private val context: ReactApplicati
+ 
+   @ReactMethod
+   override fun setupPlayer(map: ReadableMap) {
++    android.util.Log.d("ShelfPlayerDebug", "setupPlayer module=${System.identityHashCode(this)}")
+     val config = PlayerConfig.fromReadableMap(map)
+     config.store(context)
+     controller.run {
+@@ -65,7 +66,13 @@ class TrackPlayerModule internal constructor(private val context: ReactApplicati
+       val controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
+       controllerFuture.addListener(
+         {
+-          val mc = controllerFuture.get()
++          val mc = try {
++            controllerFuture.get()
++          } catch (e: Exception) {
++            android.util.Log.e("ShelfPlayerDebug", "MediaController connection failed", e)
++            throw e
++          }
++          android.util.Log.d("ShelfPlayerDebug", "controller connected=${mc.isConnected} module=${System.identityHashCode(this)}")
+           mc.addListener(this)
+           controller.set(mc)
+           mc.sendCustomCommand(
+@@ -85,6 +92,7 @@ class TrackPlayerModule internal constructor(private val context: ReactApplicati
+   @ReactMethod
+   override fun play() {
+     controller.run { mc ->
++      android.util.Log.d("ShelfPlayerDebug", "play module=${System.identityHashCode(this)} mc=${mc != null} connected=${mc?.isConnected}")
+       mc?.sendCustomCommand(
+         SessionCommand(TrackPlayerPlaybackService.COMMAND_PLAY, Bundle.EMPTY),
+         Bundle.EMPTY
+@@ -215,6 +223,7 @@ class TrackPlayerModule internal constructor(private val context: ReactApplicati
+   override fun setMediaItems(data: ReadableArray, startIndex: Double) {
+     val mediaItems = readableArrayToMediaItems(data)
+     controller.run { mc ->
++      android.util.Log.d("ShelfPlayerDebug", "setMediaItems module=${System.identityHashCode(this)} mc=${mc != null} connected=${mc?.isConnected} n=${mediaItems.size}")
+       mc?.setMediaItems(mediaItems, startIndex.toInt(), 0)
+       mc?.prepare()
+     }
+@@ -353,6 +362,7 @@ class TrackPlayerModule internal constructor(private val context: ReactApplicati
+   @ReactMethod(isBlockingSynchronousMethod = true)
+   override fun getProgress(): WritableMap {
+     return controller.sync { mc ->
++      android.util.Log.d("ShelfPlayerDebug", "getProgress module=${System.identityHashCode(this)} mc=${mc != null} connected=${mc?.isConnected} playing=${mc?.isPlaying} pos=${mc?.currentPosition} state=${mc?.playbackState} items=${mc?.mediaItemCount}")
+       val map = Arguments.createMap()
+       if (mc == null) {
+         map.putDouble("position", 0.0)
+@@ -616,6 +626,7 @@ class TrackPlayerModule internal constructor(private val context: ReactApplicati
+ 
+   @ReactMethod
+   override fun destroy() {
++    android.util.Log.d("ShelfPlayerDebug", "destroy module=${System.identityHashCode(this)}")
+     controller.run { mc ->
+       mc?.removeListener(this)
+       mc?.release()
 diff --git a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/BrowseTree.kt b/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/BrowseTree.kt
 index 8b7ea92..97d53f7 100644
 --- a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/BrowseTree.kt

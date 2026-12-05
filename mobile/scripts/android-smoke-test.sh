@@ -159,7 +159,7 @@ if [ -z "$first" ] || [ -z "$second" ] || [ "$second" -le "$first" ]; then
   adb logcat -d > "$out/logcat.txt"
   echo "--- Audio players (dumpsys audio)"; adb shell dumpsys audio | grep -iE "AudioPlaybackConfiguration|state:" | head -20
   echo "--- Media sessions (full)"; adb shell dumpsys media_session | grep -E "^\s+(.*\s)?(package=|ownerPid=|active=|state=PlaybackState|Sessions Stack|  [A-Za-z].* com\.)|^\s+[^ ].*(\/|tag=)" | head -60
-  echo "--- Player-related log lines"; grep -E "MediaController|MediaSession|TrackPlayer|ExoPlayer|ReactNativeJS|PlaybackService" "$out/logcat.txt" | grep -v BufferPool | tail -80
+  echo "--- Player-related log lines"; grep -E "ShelfPlayerDebug|MediaController|MediaSession|TrackPlayer|ExoPlayer|ReactNativeJS|PlaybackService" "$out/logcat.txt" | grep -v BufferPool | grep -v "getProgress" ; grep ShelfPlayerDebug "$out/logcat.txt" | grep getProgress | sed -n "1p;\$p" ; grep -c "getProgress" "$out/logcat.txt"
   echo "--- App log"; app_pid=$(adb shell pidof "$pkg"); [ -n "$app_pid" ] && grep " $app_pid " "$out/logcat.txt" | grep -vE "chatty|OpenGLRenderer|EGL_emulation" | tail -150
   # Is the JavaScript thread still responsive? Open the speed panel and look for it.
   speed_xy=$(find_node "1×") && adb shell input tap $speed_xy && sleep 3 && dump
