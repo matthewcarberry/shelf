@@ -4,14 +4,17 @@
 # (the workflow starts one on the runner, reachable from the emulator at 10.0.2.2),
 # opens the Audio tab, opens the test audiobook and plays it with the native player.
 #
-# Usage: android-smoke-test.sh <apk> <out-dir> <server-url> <username> <password> <audiobook-title>
+# Usage: android-smoke-test.sh <apk> <out-dir> <server-url> <username> <password> <audiobook-title> <server-url-from-runner>
 set -uo pipefail
-apk=$1 out=$2 server=$3 username=$4 password=$5 title=$6
+apk=$1 out=$2 server=$3 username=$4 password=$5 title=$6 api=$7
 pkg=com.shelfstream.mobile
 mkdir -p "$out"
 step=0
 
+# uiautomator can't capture a screen that never goes idle (such as a player whose timer
+# ticks), so remove the old capture first rather than reread it by mistake.
 dump() {
+  adb shell rm -f /sdcard/ui.xml
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
   adb exec-out cat /sdcard/ui.xml > "$out/ui.xml" 2> /dev/null
 }
@@ -130,59 +133,60 @@ tap_text "$title"
 wait_for "Track 1 of 1" 45 || fail "The player did not open for \"$title\"."
 sleep 3
 dump
-if find_node "Play" > /dev/null; then
-  tap_text "Play"
-fi
-sleep 12
-dump
-shot playing
-echo "::notice title=4. Player::$(screen_text)"
-sessions=$(adb shell dumpsys media_session)
-printf '%s\n' "$sessions" > "$out/media_session.txt"
-if ! printf '%s\n' "$sessions" | grep -q -E "state=PlaybackState \{state=(PLAYING|3)"; then
+shot player
+echo "::notice title=4. Player opened::$(screen_text)"
+play_xy=$(find_node "Play") || fail "The player has no Play button."
+adb shell input tap $play_xy
+sleep 6
+if ! adb shell dumpsys media_session | grep -q -E "state=PlaybackState \{state=(PLAYING|3)"; then
   fail "The audiobook is not playing (no PLAYING media session for Shelf)."
 fi
 echo "::notice title=5. Playing::Android reports Shelf's media session as PLAYING."
 
-# The session can say PLAYING while the audio is stuck, so check that the player's
-# elapsed-time label moves.
-elapsed() {
-  dump
-  screen_text | tr '|' '\n' | grep -m1 -E '^[0-9]+:[0-9]{2}$' | awk -F: '{print $1 * 60 + $2}'
-}
-first=$(elapsed)
-sleep 10
-second=$(elapsed)
-shot still-playing
-echo "::notice title=6. Position::Elapsed time went from ${first:-?}s to ${second:-?}s. Screen: $(screen_text)"
-if [ -z "$first" ] || [ -z "$second" ] || [ "$second" -le "$first" ]; then
-  adb logcat -d > "$out/logcat.txt"
-  echo "--- Audio players (dumpsys audio)"; adb shell dumpsys audio | grep -iE "AudioPlaybackConfiguration|state:" | head -20
-  echo "--- Media sessions (full)"; adb shell dumpsys media_session | grep -E "^\s+(.*\s)?(package=|ownerPid=|active=|state=PlaybackState|Sessions Stack|  [A-Za-z].* com\.)|^\s+[^ ].*(\/|tag=)" | head -60
-  echo "--- Player-related log lines"; grep -E "ShelfPlayerDebug|MediaController|MediaSession|TrackPlayer|ExoPlayer|ReactNativeJS|PlaybackService" "$out/logcat.txt" | grep -v BufferPool | grep -v "getProgress" ; grep ShelfPlayerDebug "$out/logcat.txt" | grep getProgress | sed -n "1p;\$p" ; grep -c "getProgress" "$out/logcat.txt"
-  echo "--- App log"; app_pid=$(adb shell pidof "$pkg"); [ -n "$app_pid" ] && grep " $app_pid " "$out/logcat.txt" | grep -vE "chatty|OpenGLRenderer|EGL_emulation" | tail -150
-  # Is the JavaScript thread still responsive? Open the speed panel and look for it.
-  speed_xy=$(find_node "1×") && adb shell input tap $speed_xy && sleep 3 && dump
-  echo "::notice title=JS responsive check::After tapping the speed button: $(screen_text)"
-  echo "::notice title=Player state::isPlaying events vs native: $(adb shell dumpsys media_session | grep -m2 -oE 'state=PlaybackState \{state=[^,]*, position=[0-9]+' | paste -sd ' ' -)"
-  # Thread dump of the app, to see what the JS and main threads are doing.
-  adb root > /dev/null 2>&1; sleep 2
-  app_pid=$(adb shell pidof "$pkg")
-  if [ -n "$app_pid" ]; then
-    adb shell kill -3 "$app_pid"; sleep 4
-    trace=$(adb shell ls -t /data/anr 2> /dev/null | head -1)
-    [ -n "$trace" ] && adb shell cat "/data/anr/$trace" > "$out/traces.txt"
-    echo "--- Thread dump (main and JS threads)"
-    awk '/^"(main|mqt_v_js|mqt_js|mqt_v_native|mqt_native_modules)"/{p=1;n=0} p{print; n++} n>35{p=0}' "$out/traces.txt" 2> /dev/null | head -160
-  fi
-  # Does the screen recover if the player is closed and opened again?
-  adb shell input keyevent KEYCODE_BACK; sleep 3
-  dump
-  if find_node "$title" > /dev/null; then tap_text "$title"; sleep 8; dump; fi
-  echo "::notice title=Reopened player::$(screen_text)"
-  echo "::warning title=Player log::$(grep -iE 'ExoPlayer|trackplayer|MediaCodec|AudioTrack|PlaybackException|HttpDataSource' "$out/logcat.txt" | grep -iE 'error|exception|fail' | head -8 | tr '\n' ' ' | cut -c1-1500)"
-  fail "Playback position did not advance."
+# While it plays, the elapsed-time label should keep changing the picture on screen.
+adb exec-out screencap -p > "$out/playing-a.png"
+sleep 3
+adb exec-out screencap -p > "$out/playing-b.png"
+if cmp -s "$out/playing-a.png" "$out/playing-b.png"; then
+  fail "The player screen did not change while playing."
 fi
+echo "::notice title=6. Screen updates::The player screen keeps changing while the audiobook plays."
+sleep 4
+
+# Pause with the on-screen button; the screen goes still, so it can be read again.
+adb shell input tap $play_xy
+sleep 3
+wait_for "Play" 15 || fail "The Pause button did not turn back into Play."
+shot paused
+elapsed=$(screen_text | tr '|' '\n' | grep -m1 -E '^[0-9]+:[0-9]{2}$' | awk -F: '{print $1 * 60 + $2}')
+echo "::notice title=7. Paused::Elapsed ${elapsed:-?}s. Screen: $(screen_text)"
+if [ -z "$elapsed" ] || [ "$elapsed" -lt 8 ]; then
+  fail "After about 13 seconds of playback the player shows ${elapsed:-no} elapsed seconds."
+fi
+
+# 5. The app saves the position to the server (every 10 s and on pause).
+sleep 3
+token=$(curl -s -X POST "$api/api/auth/mobile/login" -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$username\",\"password\":\"$password\",\"deviceName\":\"smoke test\"}" |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+saved=$(curl -s "$api/api/books" -H "Authorization: Bearer $token" | python3 -c '
+import json, sys
+title = sys.argv[1]
+for book in json.load(sys.stdin)["books"]:
+    if book["title"] == title:
+        progress = book.get("progress") or {}
+        print(round(progress.get("trackTime") or progress.get("currentTime") or 0))
+        break
+' "$title")
+echo "::notice title=8. Saved on the server::Position the server has for \"$title\": ${saved:-none} s (screen showed ${elapsed}s)."
+if [ -z "$saved" ] || [ "$saved" -lt 5 ]; then
+  fail "The server did not receive the listening position."
+fi
+
+# 6. Back closes the player instead of leaving Shelf.
+adb shell input keyevent KEYCODE_BACK
+wait_for "$title" 15 || fail "Back did not return to the audiobook list."
+echo "::notice title=9. Back button::$(screen_text)"
 
 adb logcat -d > "$out/logcat.txt"
 if [ -z "$(adb shell pidof "$pkg")" ] || grep -q "FATAL EXCEPTION" "$out/logcat.txt"; then

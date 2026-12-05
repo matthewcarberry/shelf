@@ -211,12 +211,6 @@ jobs:
           for i in $(seq 1 30); do grep -q "Library scan complete" "$RUNNER_TEMP/shelf/server.log" && break; sleep 1; done
           cat "$RUNNER_TEMP/shelf/server.log"
 
-      - name: List Android system images on offer
-        working-directory: .
-        run: |
-          list=$("$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list 2> /dev/null | grep -oE "(platforms|system-images);android-3[6-9][^ |]*" | sort -u | paste -sd ' ' -)
-          echo "::notice title=SDK packages::$list"
-
       - name: Enable KVM
         working-directory: .
         run: |
@@ -234,7 +228,7 @@ jobs:
           # The default options include -noaudio; without an audio device the player's
           # clock can stall, so keep audio on.
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
-          script: mobile/scripts/android-smoke-test.sh "$(ls ${{ runner.temp }}/apk/*.apk | head -1)" "${{ runner.temp }}/smoke" http://10.0.2.2:9191 tester smoke-pass-123 "Smoke Test Audiobook"
+          script: mobile/scripts/android-smoke-test.sh "$(ls ${{ runner.temp }}/apk/*.apk | head -1)" "${{ runner.temp }}/smoke" http://10.0.2.2:9191 tester smoke-pass-123 "Smoke Test Audiobook" http://localhost:9191
 
       - name: Show what the app asked the server for
         if: always()
