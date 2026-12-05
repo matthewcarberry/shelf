@@ -174,8 +174,9 @@ import json, sys
 title = sys.argv[1]
 for book in json.load(sys.stdin)["books"]:
     if book["title"] == title:
+        # The book list carries progress as a fraction of the whole book.
         progress = book.get("progress") or {}
-        print(round(progress.get("trackTime") or progress.get("currentTime") or 0))
+        print(round((progress.get("percent") or 0) * (book.get("durationSeconds") or 0)))
         break
 ' "$title")
 echo "::notice title=8. Saved on the server::Position the server has for \"$title\": ${saved:-none} s (screen showed ${elapsed}s)."
