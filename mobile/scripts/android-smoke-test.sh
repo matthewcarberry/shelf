@@ -158,7 +158,8 @@ echo "::notice title=6. Position::Elapsed time went from ${first:-?}s to ${secon
 if [ -z "$first" ] || [ -z "$second" ] || [ "$second" -le "$first" ]; then
   adb logcat -d > "$out/logcat.txt"
   echo "--- Audio players (dumpsys audio)"; adb shell dumpsys audio | grep -iE "AudioPlaybackConfiguration|state:" | head -20
-  echo "--- Media session"; adb shell dumpsys media_session | grep -A3 -i "package=$pkg" | head -30
+  echo "--- Media sessions (full)"; adb shell dumpsys media_session | grep -E "^\s+(.*\s)?(package=|ownerPid=|active=|state=PlaybackState|Sessions Stack|  [A-Za-z].* com\.)|^\s+[^ ].*(\/|tag=)" | head -60
+  echo "--- Player-related log lines"; grep -E "MediaController|MediaSession|TrackPlayer|ExoPlayer|ReactNativeJS|PlaybackService" "$out/logcat.txt" | grep -v BufferPool | tail -80
   echo "--- App log"; app_pid=$(adb shell pidof "$pkg"); [ -n "$app_pid" ] && grep " $app_pid " "$out/logcat.txt" | grep -vE "chatty|OpenGLRenderer|EGL_emulation" | tail -150
   # Is the JavaScript thread still responsive? Open the speed panel and look for it.
   speed_xy=$(find_node "1×") && adb shell input tap $speed_xy && sleep 3 && dump
@@ -174,6 +175,11 @@ if [ -z "$first" ] || [ -z "$second" ] || [ "$second" -le "$first" ]; then
     echo "--- Thread dump (main and JS threads)"
     awk '/^"(main|mqt_v_js|mqt_js|mqt_v_native|mqt_native_modules)"/{p=1;n=0} p{print; n++} n>35{p=0}' "$out/traces.txt" 2> /dev/null | head -160
   fi
+  # Does the screen recover if the player is closed and opened again?
+  adb shell input keyevent KEYCODE_BACK; sleep 3
+  dump
+  if find_node "$title" > /dev/null; then tap_text "$title"; sleep 8; dump; fi
+  echo "::notice title=Reopened player::$(screen_text)"
   echo "::warning title=Player log::$(grep -iE 'ExoPlayer|trackplayer|MediaCodec|AudioTrack|PlaybackException|HttpDataSource' "$out/logcat.txt" | grep -iE 'error|exception|fail' | head -8 | tr '\n' ' ' | cut -c1-1500)"
   fail "Playback position did not advance."
 fi
