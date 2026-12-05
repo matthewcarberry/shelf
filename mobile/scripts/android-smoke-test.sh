@@ -144,16 +144,17 @@ if ! printf '%s\n' "$sessions" | grep -q -E "state=PlaybackState \{state=(PLAYIN
 fi
 echo "::notice title=5. Playing::Android reports Shelf's media session as PLAYING."
 
-# The session can say PLAYING while the audio is stuck, so check that the position moves.
-position() {
-  printf '%s\n' "$(adb shell dumpsys media_session)" | grep -m1 -oE "state=PlaybackState \{state=[^,]*, position=[0-9]+" | grep -oE "[0-9]+$"
+# The session can say PLAYING while the audio is stuck, so check that the player's
+# elapsed-time label moves.
+elapsed() {
+  dump
+  screen_text | tr '|' '\n' | grep -m1 -E '^[0-9]+:[0-9]{2}$' | awk -F: '{print $1 * 60 + $2}'
 }
-first=$(position)
+first=$(elapsed)
 sleep 10
-second=$(position)
-dump
+second=$(elapsed)
 shot still-playing
-echo "::notice title=6. Position::Media session position went from ${first:-?} ms to ${second:-?} ms. Screen: $(screen_text)"
+echo "::notice title=6. Position::Elapsed time went from ${first:-?}s to ${second:-?}s. Screen: $(screen_text)"
 if [ -z "$first" ] || [ -z "$second" ] || [ "$second" -le "$first" ]; then
   adb logcat -d > "$out/logcat.txt"
   echo "::warning title=Player log::$(grep -iE 'ExoPlayer|trackplayer|MediaCodec|AudioTrack|PlaybackException|HttpDataSource' "$out/logcat.txt" | grep -iE 'error|exception|fail' | head -8 | tr '\n' ' ' | cut -c1-1500)"
