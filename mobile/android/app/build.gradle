@@ -92,15 +92,26 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        // Shelf's own signing key, for APKs that are side-loaded and updated in place.
+        // CI passes it through SHELF_RELEASE_* environment variables (see
+        // .github/workflows/android.yml); the keystore itself is never committed.
+        if (System.getenv("SHELF_RELEASE_STORE_FILE")) {
+            release {
+                storeFile file(System.getenv("SHELF_RELEASE_STORE_FILE"))
+                storePassword System.getenv("SHELF_RELEASE_STORE_PASSWORD")
+                keyAlias System.getenv("SHELF_RELEASE_KEY_ALIAS")
+                keyPassword System.getenv("SHELF_RELEASE_KEY_PASSWORD")
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Without Shelf's release key (local builds, forks) the APK is signed with the
+            // debug key; it installs fine but can't update an APK signed with the release key.
+            signingConfig signingConfigs.findByName("release") ?: signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }

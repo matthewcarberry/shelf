@@ -1,0 +1,167 @@
+name: Android app
+
+# Builds the Android app (mobile/) as an APK you can side-load, on GitHub's Linux machines.
+# - Every push or pull request that touches mobile/ builds the APK and keeps it as a
+#   downloadable "shelf-android" artifact on the run's summary page (kept 14 days).
+# - After each release (the "Publish Docker image" run on main that tags vX.Y.Z), the APK
+#   is built from that release and attached to its GitHub release as shelf-X.Y.Z.apk.
+#
+# Repository secrets for Shelf's own signing key (without them the debug key is used, and
+# an APK signed that way can't update one signed with the release key):
+#   ANDROID_KEYSTORE_BASE64       base64 of the release .jks keystore
+#   ANDROID_KEYSTORE_PASSWORD     keystore password
+#   ANDROID_KEY_ALIAS             key alias inside the keystore
+#   ANDROID_KEY_PASSWORD          key password
+
+on:
+  push:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android.yml"
+  workflow_run:
+    workflows: ["Publish Docker image"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_run' }}
+
+defaults:
+  run:
+    working-directory: mobile
+
+jobs:
+  apk:
+    name: Build APK
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      # A release run builds main as the release workflow left it (its version bump commit).
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && 'main' || '' }}
+
+      - name: Find the release to attach to
+        id: release
+        if: github.event_name == 'workflow_run'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          if ! git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "::notice::$tag has not been released, so no APK is attached."
+            exit 0
+          fi
+          if ! gh release view "$tag" > /dev/null 2>&1; then
+            echo "::notice::There is no GitHub release for $tag, so no APK is attached."
+            exit 0
+          fi
+          if gh release view "$tag" --json assets --jq '.assets[].name' | grep -q '\.apk$'; then
+            echo "$tag already has an APK."
+            exit 0
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Stop when there is nothing to release
+        id: go
+        working-directory: .
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_run" ] && [ -z "${{ steps.release.outputs.tag }}" ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.go.outputs.build == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        if: steps.go.outputs.build == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.go.outputs.build == 'true'
+
+      - name: Install JavaScript packages
+        if: steps.go.outputs.build == 'true'
+        run: npm ci
+
+      - name: Type-check and test
+        if: steps.go.outputs.build == 'true'
+        run: |
+          npm run typecheck
+          npx jest
+
+      - name: Write the signing key
+        id: signing
+        if: steps.go.outputs.build == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::warning::Android signing secrets are not set, so the APK is signed with the debug key."
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keys/shelf-release.jks"
+          {
+            echo "SHELF_RELEASE_STORE_FILE=$RUNNER_TEMP/keys/shelf-release.jks"
+            echo "SHELF_RELEASE_STORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+            echo "SHELF_RELEASE_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+            echo "SHELF_RELEASE_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      # Phones only: 64-bit and 32-bit ARM. Emulators (x86) are left out to halve the size.
+      - name: Build release APK
+        if: steps.go.outputs.build == 'true'
+        working-directory: mobile/android
+        run: |
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+          version=$(node -p "require('../package.json').version")
+          mkdir -p "$RUNNER_TEMP/out"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/shelf-$version.apk"
+          echo "APK=$RUNNER_TEMP/out/shelf-$version.apk" >> "$GITHUB_ENV"
+          ls -la "$RUNNER_TEMP/out"
+
+      - name: Show signing certificate
+        if: steps.go.outputs.build == 'true'
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs "$APK" | grep -E "Signer #1 certificate (DN|SHA-256)"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.go.outputs.build == 'true' && github.event_name != 'workflow_run'
+        with:
+          name: shelf-android
+          path: ${{ env.APK }}
+          retention-days: 14
+
+      - name: Attach the APK to the release
+        if: steps.release.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ steps.release.outputs.tag }}" "$APK" --clobber
+
+      - name: Remove the signing key
+        if: always()
+        working-directory: .
+        run: rm -rf "$RUNNER_TEMP/keys"
