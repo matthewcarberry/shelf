@@ -1,6 +1,6 @@
 {
   "name": "com.shelfstream.mobile",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "private": true,
   "scripts": {
     "android": "react-native run-android",
