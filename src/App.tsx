@@ -60,6 +60,7 @@ import {
   SlidersHorizontal,
   Star,
   Sun,
+  Tablet,
   Trash2,
   Type,
   UserPlus,
@@ -70,6 +71,7 @@ import {
   X
 } from "lucide-react";
 import { castControls, onCastSessionStarted, useAirPlay, useCast } from "./cast";
+import { KoboPanel } from "./Kobo";
 import {
   AuthRequiredError,
   addBookmark,
@@ -93,6 +95,7 @@ import {
   getPlatformOverview,
   getPreferences,
   getKindleSettings,
+  setBookOnKobo,
   getProfile,
   getReaderInfo,
   listActivity,
@@ -276,9 +279,17 @@ function viewForMediaType(mediaType: MediaType): LibraryViewType {
   return mediaType === "audiobook" ? "audiobooks" : "ebooks";
 }
 
-export function isSendableEpub(book: Book) {
-  return book.mediaType === "ebook" && book.ext.toLowerCase() === ".epub";
+// Amazon's Send to Kindle takes EPUB and PDF. Other formats go as the EPUB
+// copy Shelf converts them to, once it exists.
+export function isSendableToKindle(book: Book) {
+  if (book.mediaType !== "ebook") {
+    return false;
+  }
+  const ext = book.ext.toLowerCase();
+  return ext === ".epub" || ext === ".pdf" || (book.readingFormat === "epub" && book.status === "ready");
 }
+
+const KINDLE_EMAIL_PATTERN = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@kindle\.com$/i;
 
 function useActiveUsageTimer(
   enabled: boolean,
@@ -333,6 +344,7 @@ export function App() {
   const [profileLoading, setProfileLoading] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [koboOpen, setKoboOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [metadataBook, setMetadataBook] = useState<Book | null>(null);
   const [artworkBook, setArtworkBook] = useState<Book | null>(null);
@@ -1225,6 +1237,29 @@ export function App() {
     [handleError, readListIds]
   );
 
+  const setBookKoboState = useCallback((bookId: string, onKobo: boolean) => {
+    setBooks((current) => current.map((book) => (book.id === bookId ? { ...book, onKobo } : book)));
+  }, []);
+
+  const handleToggleKobo = useCallback(
+    async (book: Book) => {
+      try {
+        const next = !book.onKobo;
+        const result = await setBookOnKobo(book.id, next);
+        setBookKoboState(book.id, result.onKobo);
+        if (next && !result.linked) {
+          setMessage(`“${book.title}” will go to your Kobo once it's linked to shelf.`);
+          setKoboOpen(true);
+        } else {
+          setMessage(next ? `“${book.title}” will be on your Kobo after its next sync.` : `“${book.title}” will leave your Kobo after its next sync.`);
+        }
+      } catch (error) {
+        handleError(error, "Unable to update your Kobo");
+      }
+    },
+    [handleError, setBookKoboState]
+  );
+
   const handleProfileUsage = useCallback(async (mediaType: MediaType, seconds: number) => {
     try {
       const usage = await recordProfileUsage(mediaType, seconds);
@@ -1371,7 +1406,7 @@ export function App() {
 
   const handleOpenSendToKindle = useCallback(async (book: Book) => {
     if (book.mediaType === "audiobook" || book.ext.toLowerCase() !== ".epub") {
-      setMessage("Send to Kindle is available only for EPUB files.");
+      setMessage("Send to Kindle works with EPUB and PDF books, and with books Shelf has converted to EPUB.");
       return;
     }
 
@@ -1402,7 +1437,7 @@ export function App() {
       setKindleSettings(null);
       setMessage(`“${kindleBook.title}” was sent to ${result.kindleEmail}.`);
     } catch (error) {
-      handleError(error, "Unable to send EPUB to Kindle");
+      handleError(error, "Unable to send this book to Kindle");
       throw error;
     } finally {
       setKindleSending(false);
@@ -1688,6 +1723,10 @@ export function App() {
             setUserMenuOpen(false);
             setSettingsOpen(true);
           }}
+          onOpenKobo={() => {
+            setUserMenuOpen(false);
+            setKoboOpen(true);
+          }}
           onManageUsers={() => {
             setUserMenuOpen(false);
             setUsersOpen(true);
@@ -1788,6 +1827,7 @@ export function App() {
             onGetArtwork={(book) => setArtworkBook(book)}
             onDeleteBook={(book) => void handleDeleteBook(book)}
             onSendToKindle={(book) => void handleOpenSendToKindle(book)}
+            onToggleKobo={(book) => void handleToggleKobo(book)}
             onDeleteBookmark={handleDeleteBookBookmark}
             onReviewSaved={() => void refreshProfile().catch(() => undefined)}
             onError={handleError}
@@ -1961,6 +2001,15 @@ export function App() {
           preferences={preferences}
           onPreferencesChange={updatePreferences}
           onClose={() => setSettingsOpen(false)}
+        />
+      ) : null}
+
+      {koboOpen ? (
+        <KoboPanel
+          books={books}
+          onBooksChange={setBookKoboState}
+          onClose={() => setKoboOpen(false)}
+          onError={(error, fallback) => handleError(error, fallback)}
         />
       ) : null}
 
@@ -2572,6 +2621,7 @@ function AccountMenu({
   onViewProfile,
   onChangePassword,
   onOpenSettings,
+  onOpenKobo,
   onManageUsers,
   onManageServer,
   onManageAccess,
@@ -2586,6 +2636,7 @@ function AccountMenu({
   onViewProfile: () => void;
   onChangePassword: () => void;
   onOpenSettings: () => void;
+  onOpenKobo: () => void;
   onManageUsers: () => void;
   onManageServer: () => void;
   onManageAccess: () => void;
@@ -2623,6 +2674,10 @@ function AccountMenu({
           <button type="button" onClick={onOpenSettings}>
             <SlidersHorizontal size={16} />
             <span>Settings</span>
+          </button>
+          <button type="button" onClick={onOpenKobo}>
+            <Tablet size={16} />
+            <span>Kobo e-reader</span>
           </button>
           <button type="button" onClick={onChangePassword}>
             <LockKeyhole size={16} />
@@ -2689,8 +2744,112 @@ function SettingsPanel({
             onChange={(seconds) => onPreferencesChange({ skipBackSeconds: seconds })}
           />
         </section>
+
+        <KindleSettingsSection
+          kindleEmail={preferences.kindleEmail}
+          onSave={(kindleEmail) => onPreferencesChange({ kindleEmail })}
+        />
       </section>
     </div>
+  );
+}
+
+function KindleSettingsSection({
+  kindleEmail,
+  onSave
+}: {
+  kindleEmail: string;
+  onSave: (kindleEmail: string) => void;
+}) {
+  const [settings, setSettings] = useState<KindleSettings | null>(null);
+  const [draft, setDraft] = useState(kindleEmail);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    getKindleSettings()
+      .then((loaded) => {
+        if (!cancelled) {
+          setSettings(loaded);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    setDraft(kindleEmail);
+  }, [kindleEmail]);
+
+  const commit = () => {
+    const next = draft.trim().toLowerCase();
+    setDraft(next);
+    if (next && !KINDLE_EMAIL_PATTERN.test(next)) {
+      setMessage("Use the @kindle.com address shown for your Kindle in Amazon's Manage Your Content and Devices.");
+      return;
+    }
+    setMessage("");
+    if (next !== kindleEmail) {
+      onSave(next);
+      setMessage(next ? "Kindle address saved." : "Kindle address removed.");
+    }
+  };
+
+  return (
+    <section className="settings-section kindle-settings-section" aria-labelledby="settings-kindle-title">
+      <h3 id="settings-kindle-title">Send to Kindle</h3>
+      <label className="field-stack">
+        <span>Your Kindle email address</span>
+        <input
+          type="email"
+          inputMode="email"
+          autoComplete="off"
+          placeholder="your-device@kindle.com"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commit();
+            }
+          }}
+        />
+        <small>
+          {message || "Send to Kindle on a book emails it to this address. EPUB and PDF books can be sent."}
+        </small>
+      </label>
+
+      {settings && !settings.deliveryConfigured ? (
+        <div className="kindle-warning">
+          <strong>Email delivery is not configured</strong>
+          <span>An administrator must configure Shelf’s SMTP settings before books can be sent.</span>
+        </div>
+      ) : null}
+
+      {settings?.senderEmail ? (
+        <div className="kindle-approval-note">
+          <Send size={19} />
+          <div>
+            <strong>Books are sent from {settings.senderEmail}</strong>
+            <span>
+              Add this address to the Approved Personal Document Email List in Amazon's Personal Document
+              Settings, or Amazon will ignore the email. Shelf can send books up to{" "}
+              {formatFileSize(settings.maxAttachmentBytes)}.
+            </span>
+            <a
+              href="https://www.amazon.com/hz/mycd/myx#/home/settings/payment"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Open Amazon Personal Document Settings
+            </a>
+          </div>
+        </div>
+      ) : null}
+    </section>
   );
 }
 
@@ -2869,8 +3028,10 @@ function SendToKindleDialog({
   }, [settings]);
 
   const normalizedEmail = kindleEmail.trim().toLowerCase();
-  const emailValid = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@kindle\.com$/i.test(normalizedEmail);
-  const tooLarge = Boolean(settings && book.size > settings.maxAttachmentBytes);
+  const emailValid = KINDLE_EMAIL_PATTERN.test(normalizedEmail);
+  // A converted book is sent as its EPUB copy, whose size the server checks.
+  const sendsOriginalFile = [".epub", ".pdf"].includes(book.ext.toLowerCase());
+  const tooLarge = Boolean(settings && sendsOriginalFile && book.size > settings.maxAttachmentBytes);
   const canSend = Boolean(settings?.deliveryConfigured && emailValid && !tooLarge && !loading && !sending);
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -2883,7 +3044,7 @@ function SendToKindleDialog({
     try {
       await onSend(normalizedEmail);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to send this EPUB to Kindle.");
+      setMessage(error instanceof Error ? error.message : "Unable to send this book to Kindle.");
     }
   };
 
@@ -2918,14 +3079,14 @@ function SendToKindleDialog({
             {!settings?.deliveryConfigured ? (
               <div className="kindle-warning">
                 <strong>Email delivery is not configured</strong>
-                <span>An administrator must configure Shelf’s SMTP settings before EPUBs can be sent.</span>
+                <span>An administrator must configure Shelf’s SMTP settings before books can be sent.</span>
               </div>
             ) : null}
 
             {tooLarge && settings ? (
               <div className="kindle-warning">
-                <strong>This EPUB is too large to email</strong>
-                <span>The configured limit is {formatFileSize(settings.maxAttachmentBytes)}.</span>
+                <strong>This book is too large to email</strong>
+                <span>Shelf can email books up to {formatFileSize(settings.maxAttachmentBytes)}. Use the Send to Kindle app or website for larger files.</span>
               </div>
             ) : null}
 
@@ -2967,7 +3128,7 @@ function SendToKindleDialog({
               </button>
               <button type="submit" className="primary-button" disabled={!canSend}>
                 {sending ? <Loader2 className="spin" size={18} /> : <Send size={18} />}
-                {sending ? "Sending…" : "Send EPUB"}
+                {sending ? "Sending…" : "Send to Kindle"}
               </button>
             </div>
           </>
@@ -4869,7 +5030,7 @@ function LibraryBookCard({
       <div className="library-card-footer">
         <span>{formatPercent(percent)}{book.mediaType === "audiobook" ? " listened" : ""}</span>
         <StatusPill book={book} />
-        {isSendableEpub(book) ? (
+        {isSendableToKindle(book) ? (
           <button
             type="button"
             className="library-kindle-button"
@@ -6850,7 +7011,7 @@ function EpubReader({
   const [srcDoc, setSrcDoc] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const pendingPageIndexRef = useRef<number | "last" | null>(null);
+  const pendingPageIndexRef = useRef<number | "last" | { fraction: number } | null>(null);
   const pageIndexRef = useRef(0);
   const sectionPageCountRef = useRef(1);
   const visiblePageCountRef = useRef(1);
@@ -6887,7 +7048,7 @@ function EpubReader({
         setPageIndex(initialLocation.pageIndex);
         setSectionPageCount(1);
         setVisiblePageCount(1);
-        pendingPageIndexRef.current = initialLocation.pageIndex;
+        pendingPageIndexRef.current = initialLocation.fraction !== null ? { fraction: initialLocation.fraction } : initialLocation.pageIndex;
         return renderEpubSection(loaded.zip, loaded.sections[initialLocation.sectionIndex], preferences, objectUrlsRef);
       })
       .then((html) => {
@@ -7077,7 +7238,9 @@ function EpubReader({
           ? metrics.pageCount - 1
           : typeof pendingPage === "number"
             ? pendingPage
-            : pageIndexRef.current;
+            : pendingPage
+              ? Math.floor(pendingPage.fraction * metrics.pageCount)
+              : pageIndexRef.current;
       const nextPage = Math.floor(clamp(desiredPage, 0, metrics.pageCount - 1));
 
       setSectionPageCount(metrics.pageCount);
@@ -7560,14 +7723,17 @@ function resolveZipPath(base: string, href: string) {
   return stack.join("/");
 }
 
+// A Kobo sync saves a spot as a fraction of the section (section:N:fraction:F), since its pages differ from shelf's.
 function epubLocationFromLocator(locator: string | null | undefined, sectionCount: number) {
-  const match = /^section:(\d+)(?::page:(\d+))?$/.exec(locator || "");
+  const match = /^section:(\d+)(?::(page|fraction):(\d+(?:\.\d+)?))?$/.exec(locator || "");
   if (!match || sectionCount <= 0) {
-    return { sectionIndex: 0, pageIndex: 0 };
+    return { sectionIndex: 0, pageIndex: 0, fraction: null };
   }
+  const fraction = match[2] === "fraction" ? clamp(Number(match[3]), 0, 0.9999) : null;
   return {
     sectionIndex: Math.min(sectionCount - 1, Math.max(0, Number(match[1]))),
-    pageIndex: Math.max(0, Number(match[2] || 0))
+    pageIndex: fraction === null ? Math.max(0, Math.floor(Number(match[3] || 0))) : 0,
+    fraction
   };
 }
 
