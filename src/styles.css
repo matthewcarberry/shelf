@@ -5942,6 +5942,13 @@ button.book-details-mark:focus-visible {
   color: var(--danger, #b42318);
 }
 
+.kindle-settings-section {
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
 .kobo-panel {
   width: min(100%, 560px);
   display: grid;
