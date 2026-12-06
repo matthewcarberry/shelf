@@ -142,11 +142,23 @@ jobs:
           echo "APK=$RUNNER_TEMP/out/shelf-$version.apk" >> "$GITHUB_ENV"
           ls -la "$RUNNER_TEMP/out"
 
-      - name: Show signing certificate
+      # Shelf's release key, as listed in the project's android/signing-secrets.md.
+      - name: Check the signing certificate
         if: steps.go.outputs.build == 'true'
+        env:
+          RELEASE_KEY_SHA256: ce968e6eeeb5c7d73e7b7c680eb32b42d3b122ce27a3a2e1451b8f2742824b75
         run: |
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$apksigner" verify --verbose --print-certs "$APK" | grep -iE "verified|certificate (DN|SHA-256)"
+          certs=$("$apksigner" verify --print-certs "$APK")
+          echo "$certs"
+          if echo "$certs" | grep -qi "SHA-256 digest: $RELEASE_KEY_SHA256"; then
+            echo "::notice title=Signing::Signed with Shelf's release key."
+          elif [ -n "${SHELF_RELEASE_STORE_FILE:-}" ]; then
+            echo "::error::The signing secrets are set, but the APK is not signed with Shelf's release key."
+            exit 1
+          else
+            echo "::warning title=Signing::Signed with the debug key; it can't update an APK signed with the release key."
+          fi
 
       - uses: actions/upload-artifact@v5
         if: steps.go.outputs.build == 'true' && github.event_name != 'workflow_run'
