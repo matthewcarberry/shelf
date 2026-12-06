@@ -1,0 +1,54 @@
+diff --git a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/BrowseTree.kt b/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/BrowseTree.kt
+index 8b7ea92..97d53f7 100644
+--- a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/BrowseTree.kt
++++ b/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/BrowseTree.kt
+@@ -11,6 +11,8 @@ import android.os.Bundle
+ import androidx.media3.common.MediaItem
+ import androidx.media3.common.MediaMetadata
+ import com.facebook.react.bridge.ReadableArray
++import com.facebook.react.bridge.ReadableMap
++import com.facebook.react.bridge.ReadableType
+ import com.doublesymmetry.trackplayer.TrackPlayerModule.Companion.PLAYER_PREFS_NAME
+ import kotlinx.serialization.Serializable
+ import kotlinx.serialization.encodeToString
+@@ -131,6 +133,26 @@ data class BrowseTree(
+       return BrowseTree(categories)
+     }
+ 
++    // The JS side sends `{ uri, headers }` for URLs that need headers (see resolveUrl in
++    // audio.ts); reading those with getString() crashed. Keep the URI and remember the
++    // headers for HeaderInjectingDataSourceFactory, as TrackPlayerMediaItem does.
++    private fun parseBrowseUrl(itemMap: ReadableMap, key: String): String? {
++      if (!itemMap.hasKey(key)) return null
++      if (itemMap.getType(key) != ReadableType.Map) return itemMap.getString(key)
++      val urlMap = itemMap.getMap(key) ?: return null
++      val uri = urlMap.getString("uri") ?: return null
++      urlMap.getMap("headers")?.let { headersMap ->
++        val headers = mutableMapOf<String, String>()
++        val iterator = headersMap.keySetIterator()
++        while (iterator.hasNextKey()) {
++          val name = iterator.nextKey()
++          headersMap.getString(name)?.let { headers[name] = it }
++        }
++        if (headers.isNotEmpty()) MediaHeaders.set(uri, headers)
++      }
++      return uri
++    }
++
+     private fun parseItems(data: ReadableArray): List<BrowseMediaItem> {
+       val items = mutableListOf<BrowseMediaItem>()
+       for (i in 0 until data.size()) {
+@@ -143,11 +165,11 @@ data class BrowseTree(
+ 
+         items.add(BrowseMediaItem(
+           mediaId = mediaId,
+-          url = if (itemMap.hasKey("url")) itemMap.getString("url") else null,
++          url = parseBrowseUrl(itemMap, "url"),
+           title = if (itemMap.hasKey("title")) itemMap.getString("title") else null,
+           artist = if (itemMap.hasKey("artist")) itemMap.getString("artist") else null,
+           albumTitle = if (itemMap.hasKey("albumTitle")) itemMap.getString("albumTitle") else null,
+-          artworkUrl = if (itemMap.hasKey("artworkUrl")) itemMap.getString("artworkUrl") else null,
++          artworkUrl = parseBrowseUrl(itemMap, "artworkUrl"),
+           duration = if (itemMap.hasKey("duration")) itemMap.getDouble("duration") else null,
+           isLive = if (itemMap.hasKey("isLive")) itemMap.getBoolean("isLive") else null,
+           extras = MediaItemExtras.parseJson(itemMap),
