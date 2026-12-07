@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
+  BackHandler,
   Pressable,
   StatusBar,
   StyleSheet,
@@ -73,6 +74,25 @@ function ShelfStreamMobile() {
       Alert.alert('Audio player unavailable', error instanceof Error ? error.message : 'Unable to start audio playback.');
     }
   }, [refresh, session]);
+
+  // Android's back button/gesture closes the player or the full web app instead of
+  // leaving Shelf.
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (activeAudiobook) {
+        setActiveAudiobook(null);
+        refresh();
+        return true;
+      }
+      if (fullApp) {
+        setFullApp(false);
+        setFullAppBookId(null);
+        return true;
+      }
+      return false;
+    });
+    return () => subscription.remove();
+  }, [activeAudiobook, fullApp, refresh]);
 
   async function handleLogin(next: Session) {
     await saveSession(next);

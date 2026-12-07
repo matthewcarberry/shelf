@@ -165,7 +165,7 @@ export function PlayerScreen({session, book, onBack}: Props) {
         <Pressable onPress={() => TrackPlayer.seekBy(-15)} style={styles.controlButton}>
           <RotateCcw color={colors.text} size={31} /><Text style={styles.skipNumber}>15</Text>
         </Pressable>
-        <Pressable onPress={() => playing ? TrackPlayer.pause() : TrackPlayer.play()} style={styles.playButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel={playing ? 'Pause' : 'Play'} onPress={() => playing ? TrackPlayer.pause() : TrackPlayer.play()} style={styles.playButton}>
           {playing ? <Pause fill="#25151b" color="#25151b" size={34} /> : <Play fill="#25151b" color="#25151b" size={35} />}
         </Pressable>
         <Pressable onPress={() => TrackPlayer.seekBy(15)} style={styles.controlButton}>
