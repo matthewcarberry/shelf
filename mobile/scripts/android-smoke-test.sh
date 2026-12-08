@@ -130,7 +130,7 @@ echo "::notice title=3. Audio tab::$(screen_text)"
 
 # 4. Open the audiobook and play it.
 tap_text "$title"
-wait_for "Track 1 of 1" 45 || fail "The player did not open for \"$title\"."
+wait_for "Track 1 of 2" 45 || fail "The player did not open for \"$title\"."
 sleep 3
 dump
 shot player
@@ -177,9 +177,16 @@ for book in json.load(sys.stdin)["books"]:
         # The book list carries progress as a fraction of the whole book.
         progress = book.get("progress") or {}
         print(round((progress.get("percent") or 0) * (book.get("durationSeconds") or 0)))
+        # Real books have covers; a cover once crashed the player, so the test book needs one.
+        if not book.get("coverUrl"):
+            print("no-cover")
         break
 ' "$title")
 echo "::notice title=8. Saved on the server::Position the server has for \"$title\": ${saved:-none} s (screen showed ${elapsed}s)."
+if echo "$saved" | grep -q "no-cover"; then
+  fail "The test audiobook has no cover, so the cover path is not being tested."
+fi
+saved=$(echo "$saved" | head -1)
 if [ -z "$saved" ] || [ "$saved" -lt 5 ]; then
   fail "The server did not receive the listening position."
 fi
@@ -188,6 +195,16 @@ fi
 adb shell input keyevent KEYCODE_BACK
 wait_for "$title" 15 || fail "Back did not return to the audiobook list."
 echo "::notice title=9. Back button::$(screen_text)"
+
+# 7. Open it again: now it has saved progress, like the books people actually listen to.
+tap_text "$title"
+wait_for "Track 1 of 2" 45 || fail "Reopening \"$title\" with saved progress did not show the player."
+sleep 3
+dump
+shot reopened
+echo "::notice title=10. Reopened with progress::$(screen_text)"
+adb shell input keyevent KEYCODE_BACK
+wait_for "$title" 15 || fail "Back did not return to the audiobook list after reopening."
 
 adb logcat -d > "$out/logcat.txt"
 if [ -z "$(adb shell pidof "$pkg")" ] || grep -q "FATAL EXCEPTION" "$out/logcat.txt"; then
