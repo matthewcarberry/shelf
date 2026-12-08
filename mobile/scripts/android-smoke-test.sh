@@ -31,7 +31,7 @@ shot() {
 # Player-related log lines, printed to the job log (artifacts can't always be fetched).
 player_log() {
   echo "::group::Player log"
-  grep -iE "ExoPlayer|TrackPlayer|Media3|MediaSession|HttpDataSource|CacheDataSource|PlaybackException|AudioTrack|ReactNativeJS|Shelf" "$out/logcat.txt" | grep -v "chatty" | tail -300
+  grep -iE "ExoPlayer|TrackPlayer|Media3|MediaSession|HttpDataSource|CacheDataSource|PlaybackException|AudioTrack|ReactNativeJS|Shelf" "$out/logcat.txt" | grep -vE "chatty|AccessibilityNodeInfoDumper" | tail -300
   echo "::endgroup::"
 }
 

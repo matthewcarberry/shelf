@@ -227,10 +227,10 @@ jobs:
               -metadata artist="Test Author" -metadata track=$n "$lib/0$n.mp3"
           done
           for b in $(seq 1 12); do
-            extra="$RUNNER_TEMP/shelf/library/Other Author/Extra Book $b"
+            extra="$RUNNER_TEMP/shelf/library/Other Author/Zz Extra Book $b"
             mkdir -p "$extra"
             ffmpeg -loglevel error -f lavfi -i "sine=frequency=500:duration=5" -c:a libmp3lame -b:a 32k \
-              -metadata title="Part 1" -metadata album="Extra Book $b" -metadata artist="Other Author" "$extra/01.mp3"
+              -metadata title="Part 1" -metadata album="Zz Extra Book $b" -metadata artist="Other Author" "$extra/01.mp3"
           done
           DATA_DIR="$RUNNER_TEMP/shelf/data" LIBRARY_DIR="$RUNNER_TEMP/shelf/library" PORT=9191 \
             AUTH_ENABLED=true APP_USERNAME=tester APP_PASSWORD=smoke-pass-123 COOKIE_SECURE=false \
