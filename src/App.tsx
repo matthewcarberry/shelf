@@ -18,6 +18,7 @@ import {
   CircleCheck,
   Check,
   Columns2,
+  TabletSmartphone,
   Contrast,
   Copy,
   ExternalLink,
@@ -146,6 +147,7 @@ import type {
   JumpTarget,
   KindleSettings,
   MediaType,
+  PageLayout,
   PlatformOverview,
   ProfileData,
   ProgressState,
@@ -172,7 +174,7 @@ const DEFAULT_PREFERENCES: ReaderPreferences = {
   alignment: "left",
   lineHeight: 1.55,
   theme: "paper",
-  pageLayout: "single",
+  pageLayout: "auto",
   margin: "medium",
   kindleEmail: "",
   skipForwardSeconds: 30,
@@ -194,10 +196,34 @@ function normalizeSkipSeconds(value: unknown, fallback: number) {
     : fallback;
 }
 
+const PAGE_LAYOUTS = new Set<PageLayout>(["auto", "single", "spread"]);
+
+// Two columns need room for two readable pages. "Automatic" also wants a screen that is
+// at least roughly square (an unfolded phone, a landscape tablet or a desktop window), so a
+// folded phone or a portrait tablet stays on one column and unfolding switches straight to two.
+// The EPUB page applies the same numbers in CSS (TWO_COLUMN_MEDIA below), so keep them together.
+const TWO_COLUMN_MIN_WIDTH = 560;
+const AUTO_TWO_COLUMN_MIN_ASPECT = 3 / 4;
+const TWO_COLUMN_MEDIA: Record<PageLayout, string | null> = {
+  auto: `(min-width: ${TWO_COLUMN_MIN_WIDTH}px) and (min-aspect-ratio: 3/4)`,
+  spread: `(min-width: ${TWO_COLUMN_MIN_WIDTH}px)`,
+  single: null
+};
+
+function usesTwoColumns(layout: PageLayout, width: number, height: number) {
+  if (layout === "single" || width < TWO_COLUMN_MIN_WIDTH) {
+    return false;
+  }
+  return layout === "spread" || width >= height * AUTO_TWO_COLUMN_MIN_ASPECT;
+}
+
 function normalizePreferences(preferences?: Partial<ReaderPreferences> | null): ReaderPreferences {
   return {
     ...DEFAULT_PREFERENCES,
     ...(preferences || {}),
+    pageLayout: PAGE_LAYOUTS.has(preferences?.pageLayout as PageLayout)
+      ? (preferences?.pageLayout as PageLayout)
+      : DEFAULT_PREFERENCES.pageLayout,
     skipForwardSeconds: normalizeSkipSeconds(preferences?.skipForwardSeconds, DEFAULT_PREFERENCES.skipForwardSeconds),
     skipBackSeconds: normalizeSkipSeconds(preferences?.skipBackSeconds, DEFAULT_PREFERENCES.skipBackSeconds),
     progressDisplay: {
@@ -6839,6 +6865,15 @@ function DisplaySettingsPanel({
       <section className="display-settings-section">
         <h3>Layout</h3>
         <div className="display-button-row is-tiles" aria-label="Page layout">
+          <button
+            type="button"
+            className={preferences.pageLayout === "auto" ? "is-active" : ""}
+            title="Two columns when the screen is wide enough, like an unfolded phone. One column when folded."
+            onClick={() => onPreferencesChange({ pageLayout: "auto" })}
+          >
+            <TabletSmartphone size={25} />
+            <span>Automatic</span>
+          </button>
           <button type="button" className={preferences.pageLayout === "spread" ? "is-active" : ""} onClick={() => onPreferencesChange({ pageLayout: "spread" })}>
             <Columns2 size={25} />
             <span>Two Columns</span>
@@ -7253,6 +7288,21 @@ function EpubReader({
     window.requestAnimationFrame(updatePagination);
     window.setTimeout(updatePagination, 140);
 
+    // Unfolding a phone, rotating it or resizing the window changes the page size (and with
+    // "Automatic" layout, the number of columns). Re-paginate and stay at the same place.
+    let resizeFrame = 0;
+    const handleResize = () => {
+      window.cancelAnimationFrame(resizeFrame);
+      resizeFrame = window.requestAnimationFrame(() => {
+        if (pendingPageIndexRef.current === null) {
+          const pageCount = Math.max(1, sectionPageCountRef.current);
+          pendingPageIndexRef.current = { fraction: (pageIndexRef.current + 0.5) / pageCount };
+        }
+        updatePagination();
+      });
+    };
+    doc.defaultView?.addEventListener("resize", handleResize);
+
     const emitLookup = (text: string, rect: DOMRect | undefined) => {
       const trimmed = text.trim();
       const word = firstWord(trimmed);
@@ -7570,6 +7620,9 @@ async function renderEpubSection(
   const linkColor =
     preferences.theme === "contrast" ? "#00ffff" : preferences.theme === "night" ? "#f48fb1" : "#c2185b";
   const margins = readerMarginValues(preferences.margin);
+  // Media queries inside the page follow the reader's own size, so unfolding a phone or
+  // rotating a tablet switches columns without re-rendering the chapter.
+  const spreadMedia = TWO_COLUMN_MEDIA[preferences.pageLayout];
 
   return `<!doctype html>
 <html>
@@ -7607,12 +7660,6 @@ async function renderEpubSection(
         transform: translateX(calc(var(--epub-page-offset, 0px) * -1));
         transition: transform 120ms ease-out;
       }
-      #epub-flow[data-layout="spread"] {
-        --page-gap: 42px;
-        --page-width: calc((100vw - ${margins.spreadHorizontal * 2}px - var(--page-gap)) / 2);
-        width: calc(var(--page-width) + var(--page-width) + var(--page-gap));
-        margin: 42px ${margins.spreadHorizontal}px 72px;
-      }
       #epub-flow > * {
         max-width: 72ch;
         margin-left: auto;
@@ -7632,15 +7679,22 @@ async function renderEpubSection(
           column-width: var(--page-width);
           column-gap: var(--page-gap);
         }
-        #epub-flow[data-layout="spread"] {
-          --page-gap: 36px;
-          --page-width: calc(100vw - ${margins.mobile * 2}px);
-          width: var(--page-width);
-          margin: 24px ${margins.mobile}px 40px;
-          column-width: var(--page-width);
-          column-gap: var(--page-gap);
+      }
+      ${spreadMedia ? `@media ${spreadMedia} {
+        #epub-flow {
+          --page-gap: 42px;
+          --page-width: calc((100vw - ${margins.spreadHorizontal * 2}px - var(--page-gap)) / 2);
+          width: calc(var(--page-width) + var(--page-width) + var(--page-gap));
+          margin: 42px ${margins.spreadHorizontal}px 72px;
         }
       }
+      @media ${spreadMedia} and (max-width: 720px) {
+        #epub-flow {
+          --page-gap: 36px;
+          --page-width: calc((100vw - ${margins.mobile * 2}px - var(--page-gap)) / 2);
+          margin: 24px ${margins.mobile}px 40px;
+        }
+      }` : ""}
     </style>
   </head>
   <body><main id="epub-flow" data-layout="${preferences.pageLayout}">${body?.innerHTML || ""}</main></body>
@@ -7835,13 +7889,13 @@ function PdfReader({
   const [readerSize, setReaderSize] = useState({ width: 720, height: 900 });
 
   const pagesPerView =
-    preferences.pageLayout === "spread" && readerSize.width > readerSize.height && readerSize.width >= 760
+    usesTwoColumns(preferences.pageLayout, readerSize.width, readerSize.height)
       ? 2
       : 1;
   const pdfMarginOffset = readerMarginValues(preferences.margin).pdfOffset;
   const pdfPageWidth =
     pagesPerView === 2
-      ? Math.max(260, Math.min(620, (readerSize.width - pdfMarginOffset - 40) / 2))
+      ? Math.max(200, Math.min(620, (readerSize.width - pdfMarginOffset - 40) / 2))
       : Math.max(280, Math.min(900, readerSize.width - pdfMarginOffset));
 
   useEffect(() => {

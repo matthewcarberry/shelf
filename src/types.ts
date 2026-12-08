@@ -2,7 +2,7 @@ export type ReadingFormat = "epub" | "pdf" | "audio";
 export type MediaType = "ebook" | "audiobook";
 export type BookStatus = "ready" | "needs-conversion" | "converting" | "error" | "unsupported";
 export type Alignment = "left" | "center" | "justify";
-export type PageLayout = "single" | "spread";
+export type PageLayout = "auto" | "single" | "spread";
 export type ReaderMargin = "narrow" | "medium" | "wide";
 
 export interface ProgressState {
