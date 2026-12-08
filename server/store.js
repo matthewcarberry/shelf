@@ -11,7 +11,7 @@ export const DEFAULT_PREFERENCES = {
   alignment: "left",
   lineHeight: 1.55,
   theme: "paper",
-  pageLayout: "single",
+  pageLayout: "auto",
   margin: "medium",
   kindleEmail: "",
   skipForwardSeconds: 30,
@@ -22,6 +22,21 @@ export const DEFAULT_PREFERENCES = {
     bookTime: true
   }
 };
+
+const PAGE_LAYOUTS = ["auto", "single", "spread"];
+
+// "Automatic" became the default page layout in Dec 2026. Every save used to store the whole
+// preference set, so a stored "single" usually just means the old default: treat it as
+// "auto" unless the reader picked a layout since this change (pageLayoutChosen).
+function storedPageLayout(stored) {
+  if (!PAGE_LAYOUTS.includes(stored.pageLayout)) {
+    return DEFAULT_PREFERENCES.pageLayout;
+  }
+  if (stored.pageLayout === "single" && stored.pageLayoutChosen !== true) {
+    return DEFAULT_PREFERENCES.pageLayout;
+  }
+  return stored.pageLayout;
+}
 
 const EMPTY_DB = {
   books: {},
@@ -701,6 +716,7 @@ export class SqliteStore {
     return {
       ...DEFAULT_PREFERENCES,
       ...stored,
+      pageLayout: storedPageLayout(stored),
       progressDisplay: {
         ...DEFAULT_PREFERENCES.progressDisplay,
         ...(stored.progressDisplay || {})
@@ -714,6 +730,8 @@ export class SqliteStore {
       ...current,
       ...preferences,
       margin: ["narrow", "medium", "wide"].includes(preferences.margin) ? preferences.margin : current.margin,
+      pageLayout: PAGE_LAYOUTS.includes(preferences.pageLayout) ? preferences.pageLayout : current.pageLayout,
+      pageLayoutChosen: PAGE_LAYOUTS.includes(preferences.pageLayout) || current.pageLayoutChosen === true,
       progressDisplay: {
         ...current.progressDisplay,
         ...(preferences.progressDisplay || {})

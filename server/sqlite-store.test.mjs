@@ -134,6 +134,47 @@ test("defaults audiobook skips to 30 seconds and keeps a user's choice across re
   }
 });
 
+test("page layout defaults to automatic, upgrades the old single default and keeps a real choice", async () => {
+  const workspace = await fs.mkdtemp(path.join(os.tmpdir(), "shelf-page-layout-"));
+  const legacyFile = path.join(workspace, "shelfstream.json");
+  await fs.writeFile(legacyFile, `${JSON.stringify({
+    preferences: {
+      "old-default": { theme: "night", pageLayout: "single" },
+      "old-spread": { pageLayout: "spread" }
+    }
+  })}\n`, "utf8");
+  const first = new SqliteStore(legacyFile);
+
+  try {
+    await first.init();
+    assert.equal(first.getPreferences("new-reader").pageLayout, "auto");
+    assert.equal(first.getPreferences("old-default").pageLayout, "auto");
+    assert.equal(first.getPreferences("old-spread").pageLayout, "spread");
+
+    // Saving something else keeps the upgraded layout.
+    await first.setPreferences("old-default", { fontSize: 120 });
+    assert.equal(first.getPreferences("old-default").pageLayout, "auto");
+
+    // Picking Single Column now sticks, and bad values are ignored.
+    await first.setPreferences("old-default", { pageLayout: "single" });
+    await first.setPreferences("old-default", { pageLayout: "triple" });
+    assert.equal(first.getPreferences("old-default").pageLayout, "single");
+    first.close();
+
+    const second = new SqliteStore(legacyFile);
+    await second.init();
+    try {
+      assert.equal(second.getPreferences("old-default").pageLayout, "single");
+      assert.equal(second.getPreferences("old-default").theme, "night");
+    } finally {
+      second.close();
+    }
+  } finally {
+    first.close();
+    await fs.rm(workspace, { recursive: true, force: true });
+  }
+});
+
 test("keeps one Ed25519 identity and SQLite state across restarts", async () => {
   const workspace = await fs.mkdtemp(path.join(os.tmpdir(), "shelfstream-server-identity-"));
   const legacyFile = path.join(workspace, "shelfstream.json");

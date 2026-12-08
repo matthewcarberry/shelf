@@ -589,6 +589,10 @@ button {
   display: contents;
 }
 
+.audiobook-player-dock.is-hidden {
+  display: none;
+}
+
 .player-bar {
   position: fixed;
   z-index: 15;
