@@ -238,6 +238,35 @@ jobs:
           for i in $(seq 1 30); do grep -q "Library scan complete" "$RUNNER_TEMP/shelf/server.log" && break; sleep 1; done
           cat "$RUNNER_TEMP/shelf/server.log"
 
+      # Matt reaches Shelf through Nginx Proxy Manager (shelf-stream.com), where the app's
+      # audio skipped and restarted while direct LAN playback was fine. Put the same kind of
+      # proxy (buffering on, gzip on) in front of the test server and test through it.
+      - name: Put an nginx proxy in front of the test server
+        working-directory: .
+        run: |
+          command -v nginx > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q nginx; }
+          sudo tee /etc/nginx/conf.d/shelf.conf > /dev/null <<'NGINX'
+          server {
+            listen 9292;
+            gzip on;
+            client_max_body_size 0;
+            location / {
+              proxy_pass http://127.0.0.1:9191;
+              proxy_http_version 1.1;
+              proxy_set_header Host $host;
+              proxy_set_header X-Forwarded-Proto $scheme;
+              proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+              proxy_set_header Upgrade $http_upgrade;
+              proxy_set_header Connection "";
+              proxy_read_timeout 1800s;
+              proxy_send_timeout 1800s;
+            }
+            access_log /var/log/nginx/shelf-access.log;
+          }
+          NGINX
+          sudo nginx -t && (sudo systemctl restart nginx || sudo nginx)
+          curl -s -o /dev/null -w "proxy check: %{http_code}\n" http://localhost:9292/
+
       - name: Enable KVM
         working-directory: .
         run: |
@@ -254,8 +283,9 @@ jobs:
           disable-animations: true
           # The default options include -noaudio; without an audio device the player's
           # clock can stall, so keep audio on.
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
-          script: mobile/scripts/android-smoke-test.sh "$(ls ${{ runner.temp }}/apk/*.apk | head -1)" "${{ runner.temp }}/smoke" http://10.0.2.2:9191 tester smoke-pass-123 "Smoke Test Audiobook" http://localhost:9191
+          # Mobile-like network (latency and bandwidth) rather than a perfect local link.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -netdelay umts -netspeed hsdpa
+          script: mobile/scripts/android-smoke-test.sh "$(ls ${{ runner.temp }}/apk/*.apk | head -1)" "${{ runner.temp }}/smoke" http://10.0.2.2:9292 tester smoke-pass-123 "Smoke Test Audiobook" http://localhost:9191
 
       - name: Show what the app asked the server for
         if: always()
@@ -263,6 +293,8 @@ jobs:
         run: |
           cp "$RUNNER_TEMP/shelf/server.log" "$RUNNER_TEMP/smoke/" 2> /dev/null || true
           tail -50 "$RUNNER_TEMP/shelf/server.log" || true
+          echo "--- proxy access log ---"
+          sudo tail -80 /var/log/nginx/shelf-access.log || true
 
       - uses: actions/upload-artifact@v5
         if: always()
