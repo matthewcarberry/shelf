@@ -22,6 +22,8 @@ import {LoginScreen} from './src/screens/LoginScreen';
 import {MoreScreen} from './src/screens/MoreScreen';
 import {PlayerScreen} from './src/screens/PlayerScreen';
 import {WebAppScreen} from './src/screens/WebAppScreen';
+import {UpdateBanner} from './src/components/UpdateBanner';
+import {useAppUpdate} from './src/useAppUpdate';
 
 type Tab = 'home' | 'books' | 'audio' | 'more';
 
@@ -39,6 +41,7 @@ function ShelfStreamMobile() {
   const [activeAudiobook, setActiveAudiobook] = useState<Book | null>(null);
   const [fullApp, setFullApp] = useState(false);
   const [fullAppBookId, setFullAppBookId] = useState<string | null>(null);
+  const appUpdate = useAppUpdate();
 
   useEffect(() => {
     Promise.all([loadSession(), loadSessions()]).then(([active, saved]) => {
@@ -161,11 +164,12 @@ function ShelfStreamMobile() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <StatusBar barStyle="light-content" />
+      <UpdateBanner app={appUpdate} />
       <View style={styles.body}>
         {tab === 'home' && <HomeScreen session={session} books={books} refreshing={refreshing} onRefresh={refresh} onOpen={openBook} />}
         {tab === 'books' && <LibraryScreen title="Books" mediaType="ebook" session={session} books={books} refreshing={refreshing} onRefresh={refresh} onOpen={openBook} />}
         {tab === 'audio' && <LibraryScreen title="Audiobooks" mediaType="audiobook" session={session} books={books} refreshing={refreshing} onRefresh={refresh} onOpen={openBook} />}
-        {tab === 'more' && <MoreScreen session={session} sessions={sessions} platform={platform} onServerSwitch={handleServerSwitch} onFullApp={() => { setFullAppBookId(null); setFullApp(true); }} onLogout={handleLogout} />}
+        {tab === 'more' && <MoreScreen session={session} sessions={sessions} platform={platform} onServerSwitch={handleServerSwitch} onFullApp={() => { setFullAppBookId(null); setFullApp(true); }} onLogout={handleLogout} appUpdate={appUpdate} />}
       </View>
       <View style={styles.tabs}>
         <TabButton label="Home" active={tab === 'home'} onPress={() => setTab('home')} icon={Home} />
