@@ -1,3 +1,43 @@
+diff --git a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerModule.kt b/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerModule.kt
+index 54ea617..b387963 100644
+--- a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerModule.kt
++++ b/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerModule.kt
+@@ -313,7 +313,7 @@ class TrackPlayerModule internal constructor(private val context: ReactApplicati
+           if (metadata.hasKey("artist")) setArtist(metadata.getString("artist"))
+           if (metadata.hasKey("albumTitle")) setAlbumTitle(metadata.getString("albumTitle"))
+           if (metadata.hasKey("artworkUrl")) {
+-            val art = metadata.getString("artworkUrl")
++            val art = TrackPlayerMediaItem.parseArtworkUrl(metadata)
+             setArtworkUri(art?.let { android.net.Uri.parse(it) })
+           }
+         }
+diff --git a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerPlaybackService.kt b/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerPlaybackService.kt
+index 9120777..53425d0 100644
+--- a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerPlaybackService.kt
++++ b/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerPlaybackService.kt
+@@ -36,6 +36,8 @@ import androidx.media3.exoplayer.hls.offline.HlsDownloader
+ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+ import androidx.media3.exoplayer.source.MediaSource
+ import java.io.File
++import androidx.media3.session.CacheBitmapLoader
++import androidx.media3.datasource.DataSourceBitmapLoader
+ import androidx.media3.session.DefaultMediaNotificationProvider
+ import androidx.media3.session.LibraryResult
+ import androidx.media3.session.MediaLibraryService
+@@ -233,6 +235,13 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
+ 
+     mediaSession = MediaLibraryService.MediaLibrarySession.Builder(this, player, this)
+       .apply { sessionActivity?.let { setSessionActivity(it) } }
++      // Load notification/lock-screen artwork through the header-injecting factory so
++      // artwork that needs headers (e.g. an Authorization token) still loads.
++      .setBitmapLoader(
++        CacheBitmapLoader(
++          DataSourceBitmapLoader.Builder(this).setDataSourceFactory(upstreamFactory).build()
++        )
++      )
+       .build()
+ 
+     setupNotificationProvider(config)
 diff --git a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/BrowseTree.kt b/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/BrowseTree.kt
 index 8b7ea92..97d53f7 100644
 --- a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/BrowseTree.kt
@@ -52,3 +92,57 @@ index 8b7ea92..97d53f7 100644
            duration = if (itemMap.hasKey("duration")) itemMap.getDouble("duration") else null,
            isLive = if (itemMap.hasKey("isLive")) itemMap.getBoolean("isLive") else null,
            extras = MediaItemExtras.parseJson(itemMap),
+diff --git a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/TrackPlayerMediaItem.kt b/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/TrackPlayerMediaItem.kt
+index 43b2934..c64661e 100644
+--- a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/TrackPlayerMediaItem.kt
++++ b/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/TrackPlayerMediaItem.kt
+@@ -139,12 +139,15 @@ data class TrackPlayerMediaItem(
+         .toString()
+     }
+ 
+-    private fun parseUrl(map: ReadableMap): Pair<String, Map<String, String>?> {
+-      if (!map.hasKey("url")) return "" to null
++    // The JS side sends `{ uri, headers }` for any URL given with headers (see resolveUrl
++    // in audio.ts), artworkUrl included. Reading artworkUrl with getString() crashed the
++    // app whenever an item had artwork with headers, so both keys go through here.
++    private fun parseUrl(map: ReadableMap, key: String = "url"): Pair<String, Map<String, String>?> {
++      if (!map.hasKey(key)) return "" to null
+ 
+-      return when (map.getType("url").name) {
++      return when (map.getType(key).name) {
+         "Map" -> {
+-          val urlMap = map.getMap("url")!!
++          val urlMap = map.getMap(key)!!
+           val uri = urlMap.getString("uri") ?: urlMap.getString("url") ?: ""
+           val headers = mutableMapOf<String, String>()
+           urlMap.getMap("headers")?.let { h ->
+@@ -156,10 +159,19 @@ data class TrackPlayerMediaItem(
+           }
+           uri to headers.ifEmpty { null }
+         }
+-        else -> (map.getString("url") ?: "") to null
++        else -> (map.getString(key) ?: "") to null
+       }
+     }
+ 
++    /** Artwork URL as a string; its headers are kept for the session's bitmap loader. */
++    fun parseArtworkUrl(map: ReadableMap): String? {
++      if (!map.hasKey("artworkUrl") || map.isNull("artworkUrl")) return null
++      val (uri, headers) = parseUrl(map, "artworkUrl")
++      if (uri.isEmpty()) return null
++      headers?.let { MediaHeaders.set(uri, it) }
++      return uri
++    }
++
+     fun fromReadableMap(map: ReadableMap): TrackPlayerMediaItem {
+       val (url, headers) = parseUrl(map)
+ 
+@@ -171,7 +183,7 @@ data class TrackPlayerMediaItem(
+         title = if (map.hasKey("title")) map.getString("title") else null,
+         artist = if (map.hasKey("artist")) map.getString("artist") else null,
+         albumTitle = if (map.hasKey("albumTitle")) map.getString("albumTitle") else null,
+-        artworkUrl = if (map.hasKey("artworkUrl")) map.getString("artworkUrl") else null,
++        artworkUrl = parseArtworkUrl(map),
+         duration = if (map.hasKey("duration")) map.getDouble("duration") else null,
+         isLive = if (map.hasKey("isLive")) map.getBoolean("isLive") else null,
+         mimeType = if (map.hasKey("mimeType")) map.getString("mimeType") else null,
