@@ -23,6 +23,9 @@ fail() {
   shot failure
   adb logcat -d > "$out/logcat.txt"
   echo "::error title=Android check failed::$1 Screen shows: $(screen_text)"
+  # GitHub shows only a few annotations, so print the relevant log lines too.
+  echo "--- Relevant logcat lines ---"
+  grep -E "PackageInstaller|InstallStart|ActivityTaskManager: START|ReactNativeJS|ShelfUpdater|AndroidRuntime" "$out/logcat.txt" | tail -60
   if grep -q "FATAL EXCEPTION" "$out/logcat.txt"; then
     echo "::error title=Crash::$(grep -m1 -A4 'FATAL EXCEPTION' "$out/logcat.txt" | tr '\n' ' ' | cut -c1-900)"
   fi
@@ -89,3 +92,9 @@ type_into_field() {
   adb shell input text "$2"
 }
 
+
+# A step's result: a GitHub annotation (only the first few are shown) and a log line.
+note() {
+  echo "::notice title=$1::$2"
+  echo "[$1] $2"
+}

@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Downloaded Shelf updates live in the app's cache under updates/. -->
-<paths>
-  <cache-path name="updates" path="updates/" />
-</paths>

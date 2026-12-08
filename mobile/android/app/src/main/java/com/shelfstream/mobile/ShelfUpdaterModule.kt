@@ -1,21 +1,24 @@
 package com.shelfstream.mobile
 
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.core.content.FileProvider
+import androidx.core.content.ContextCompat
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import java.io.File
+import java.io.FileInputStream
 
 /** Hands a downloaded Shelf APK to Android's package installer (in-app updates). */
-class ShelfUpdateFileProvider : FileProvider()
-
 class ShelfUpdaterModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
 
   override fun getName() = "ShelfUpdater"
@@ -63,20 +66,69 @@ class ShelfUpdaterModule(private val context: ReactApplicationContext) : ReactCo
     promise.resolve(result)
   }
 
-  /** Shows Android's "Do you want to update this app?" prompt for the APK at path. */
+  /**
+   * Shows Android's "Do you want to update this app?" prompt for the APK at path, through
+   * a PackageInstaller session (the supported way to install from an app). Resolves once
+   * the prompt is on screen; Android then installs the update and closes Shelf.
+   */
   @ReactMethod
   fun installApk(path: String, promise: Promise) {
     try {
-      val file = File(path)
-      val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", file)
-      val intent = Intent(Intent.ACTION_VIEW)
-        .setDataAndType(uri, "application/vnd.android.package-archive")
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-      start(intent)
-      promise.resolve(null)
+      val installer = context.packageManager.packageInstaller
+      val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+      params.setAppPackageName(context.packageName)
+      val sessionId = installer.createSession(params)
+      installer.openSession(sessionId).use { session ->
+        val file = File(path)
+        FileInputStream(file).use { input ->
+          session.openWrite("shelf.apk", 0, file.length()).use { output ->
+            input.copyTo(output)
+            session.fsync(output)
+          }
+        }
+        val action = "${context.packageName}.INSTALL_STATUS.$sessionId"
+        val receiver = object : BroadcastReceiver() {
+          override fun onReceive(receiverContext: Context, intent: Intent) {
+            val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+            when (status) {
+              PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION")
+                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                if (confirm == null) {
+                  settle(this, promise) { it.reject("E_INSTALL", "Android did not provide its update prompt.") }
+                } else {
+                  try {
+                    start(confirm)
+                    settle(this, promise) { it.resolve(null) }
+                  } catch (error: Exception) {
+                    settle(this, promise) { it.reject("E_INSTALL", "Could not show Android's update prompt: ${error.message}", error) }
+                  }
+                }
+              }
+              PackageInstaller.STATUS_SUCCESS -> settle(this, promise) { it.resolve(null) }
+              else -> {
+                val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "status $status"
+                settle(this, promise) { it.reject("E_INSTALL", "Android did not install the update ($message).") }
+              }
+            }
+          }
+        }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
+        val callback = PendingIntent.getBroadcast(context, sessionId, Intent(action).setPackage(context.packageName), flags)
+        session.commit(callback.intentSender)
+      }
     } catch (error: Exception) {
       promise.reject("E_INSTALL", "Could not start the installer: ${error.message}", error)
     }
+  }
+
+  private val settled = mutableSetOf<Promise>()
+
+  private fun settle(receiver: BroadcastReceiver, promise: Promise, action: (Promise) -> Unit) {
+    try { context.unregisterReceiver(receiver) } catch (_: Exception) {}
+    synchronized(settled) { if (!settled.add(promise)) return }
+    action(promise)
   }
 
   private fun start(intent: Intent) {

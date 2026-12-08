@@ -48,7 +48,7 @@ adb install -r "$apk" > /dev/null || { echo "::error::The old-version APK did no
 adb logcat -c
 adb shell am start -W -n "$pkg/.MainActivity" > /dev/null
 wait_for "More" 60 || fail "Shelf did not open on its home screen."
-echo "::notice title=U1. Old version installed::Android reports Shelf $(installed_version); the latest release is $latest."
+note "U1. Old version installed" "Android reports Shelf $(installed_version); the latest release is $latest."
 
 # 2. More > Check finds the latest release.
 tap_text "More"
@@ -61,7 +61,7 @@ if ! find_node "Shelf $latest is available" > /dev/null; then
 fi
 wait_for "Shelf $latest is available" 60 || fail "Checking did not offer Shelf $latest."
 shot update-offered
-echo "::notice title=U2. Update offered::$(screen_text)"
+note "U2. Update offered" "$(screen_text)"
 
 # 3. Update downloads the APK, then Android asks to allow installs from Shelf.
 tap_text "Update"
@@ -77,7 +77,7 @@ done
 [ $SECONDS -lt $deadline ] || fail "After 5 minutes the download had not finished (no permission page or installer)."
 if [ -n "$permission" ]; then
   shot install-permission
-  echo "::notice title=U3. Permission page::$(screen_text)"
+  note "U3. Permission page" "$(screen_text)"
   tap_text "Allow from this source"
   sleep 2
   adb shell input keyevent KEYCODE_BACK
@@ -95,11 +95,12 @@ while [ $SECONDS -lt $deadline ]; do
   dump
   xy=$(find_installer_node "Update" || find_installer_node "Install") && break
   xy=""
+  find_node "Update failed" > /dev/null && fail "The app could not start the install."
   sleep 3
 done
 [ -n "$xy" ] || fail "Android's update prompt did not appear. Focus: $(focused)"
 shot installer-prompt
-echo "::notice title=U4. Android installer::$(screen_text)"
+note "U4. Android installer" "$(screen_text)"
 adb shell input tap $xy
 
 # 5. Android installs the release over the test copy.
@@ -110,12 +111,12 @@ while [ $SECONDS -lt $deadline ]; do
 done
 shot after-install
 [ "$(installed_version)" = "$latest" ] || fail "After confirming, Android still reports Shelf $(installed_version), not $latest."
-echo "::notice title=U5. Updated::Android now reports Shelf $(installed_version), installed from the GitHub release."
+note "U5. Updated" "Android now reports Shelf $(installed_version), installed from the GitHub release."
 
 # 6. The updated app opens and is still signed in.
 adb shell am force-stop "$pkg"
 adb shell am start -W -n "$pkg/.MainActivity" > /dev/null
 wait_for "Audio" 60 || fail "The updated Shelf did not open signed in."
 shot updated-app
-echo "::notice title=U6. Still signed in::$(screen_text)"
+note "U6. Still signed in" "$(screen_text)"
 echo "In-app update check passed."
