@@ -1619,7 +1619,7 @@ export function App() {
   const isReaderFocused = activeLibraryType !== null && readerOpen;
 
   return (
-    <div className={`app-shell theme-${preferences.theme} ${sidebarOpen ? "sidebar-expanded" : "sidebar-collapsed"} ${isReaderFocused ? "reader-focus" : ""} ${listening ? "has-player-bar" : ""}`}>
+    <div className={`app-shell theme-${preferences.theme} ${sidebarOpen ? "sidebar-expanded" : "sidebar-collapsed"} ${isReaderFocused ? "reader-focus" : ""} ${listening && !isReaderFocused ? "has-player-bar" : ""}`}>
       <aside className={`library-panel ${sidebarOpen ? "is-open" : ""}`}>
         <div className="sidebar-header">
           <button
@@ -1967,8 +1967,9 @@ export function App() {
         </>) : null}
 
         {listening && listeningBook ? (
-          // Stays mounted on every page so playback continues as you browse.
-          <div className="audiobook-player-dock">
+          // Stays mounted on every page so playback continues as you browse. Hidden (not
+          // unmounted) while an e-book is open, so the reader gets the whole screen.
+          <div className={`audiobook-player-dock ${isReaderFocused ? "is-hidden" : ""}`}>
             <AudiobookPlayer
               key={listening.bookId}
               book={listeningBook}
