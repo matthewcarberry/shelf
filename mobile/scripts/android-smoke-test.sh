@@ -252,6 +252,10 @@ sleep 3
 dump
 shot reopened
 echo "::notice title=10. Reopened with progress::$(screen_text)"
+resumed=$(screen_text | tr '|' '\n' | grep -m1 -E '^[0-9]+:[0-9]{2}$' | awk -F: '{print $1 * 60 + $2}')
+if [ -z "$resumed" ] || [ "$resumed" -lt $((elapsed - 5)) ]; then
+  fail "Reopening \"$title\" started at ${resumed:-?}s instead of where it was left (${elapsed}s)."
+fi
 adb shell input keyevent KEYCODE_BACK
 wait_for "$title" 15 || fail "Back did not return to the audiobook list after reopening."
 
