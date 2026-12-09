@@ -218,10 +218,12 @@ jobs:
           # track and a long one, and a cover.jpg; plus more audiobooks, as on a real server.
           ffmpeg -loglevel error -f lavfi -i "color=c=0xd6336c:s=600x600" -frames:v 1 "$lib/cover.jpg"
           n=0
-          for len in 84 147 900; do
+          # Noise at 128 kb/s so the files are as big as real ones (track 2 is ~24 MB): the
+          # player's preloading of a big next track once starved the current one.
+          for len in 84 1500 600; do
             n=$((n + 1))
-            ffmpeg -loglevel error -f lavfi -i "sine=frequency=$((300 + n * 110)):duration=$len" -i "$lib/cover.jpg" \
-              -map 0:a -map 1:v -ac 2 -ar 44100 -c:a libmp3lame -q:a 5 -c:v copy -id3v2_version 3 \
+            ffmpeg -loglevel error -f lavfi -i "anoisesrc=color=pink:amplitude=0.05:duration=$len" -i "$lib/cover.jpg" \
+              -map 0:a -map 1:v -ac 2 -ar 44100 -c:a libmp3lame -b:a 128k -c:v copy -id3v2_version 3 \
               -metadata:s:v title="Album cover" -metadata:s:v comment="Cover (front)" \
               -metadata title="Chapter $n" -metadata album="Smoke Test Audiobook" \
               -metadata artist="Test Author" -metadata track=$n "$lib/0$n.mp3"
