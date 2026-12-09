@@ -46,7 +46,10 @@ export function initializePlayer(session: Session): void {
   TrackPlayer.setupPlayer({
     contentType: 'speech',
     handleAudioBecomingNoisy: true,
-    cache: {maxSizeBytes: 2 * 1024 * 1024 * 1024, preloading: {window: 2}},
+    // No whole-track preloading: preloading the next track (often 20+ MB) filled the
+    // player's buffer, so the current track ran dry after a minute or so and playback
+    // stuttered and skipped. The player still buffers ahead within the current track.
+    cache: {maxSizeBytes: 2 * 1024 * 1024 * 1024},
     progressSync: {
       intervalSeconds: 10,
       http: {
