@@ -172,25 +172,33 @@ print(name, round(pos / 1000), (title.group(1).strip() if title else "?").replac
 PY
 }
 first_title=""
+last_title=""
 last_pos=-1
 trace=""
-for i in $(seq 1 15); do
+for i in $(seq 1 60); do
   read -r st pos ttl <<< "$(session_state)"
   trace="$trace $st:${pos}s:$ttl"
   [ -z "$first_title" ] && first_title=$ttl
-  if [ "$ttl" != "$first_title" ]; then
-    fail "Playback jumped from \"$first_title\" to \"$ttl\" after ${last_pos}s. Trace:$trace"
-  fi
-  if [ "$pos" -lt "$last_pos" ]; then
+  if [ -n "$last_title" ] && [ "$ttl" != "$last_title" ]; then
+    # Only the natural end of the 84 s first track may change the track.
+    if [ "$last_title" != "$first_title" ] || [ "$last_pos" -lt 78 ]; then
+      fail "Playback jumped from \"$last_title\" to \"$ttl\" at ${last_pos}s. Trace:$trace"
+    fi
+  elif [ "$pos" -lt "$last_pos" ]; then
     fail "Playback went back from ${last_pos}s to ${pos}s. Trace:$trace"
   fi
+  if [ "$st" != "PLAYING" ] && [ "$st" != "3" ]; then
+    fail "Playback stopped (state $st) after ${last_pos}s. Trace:$trace"
+  fi
+  last_title=$ttl
   last_pos=$pos
   sleep 3
 done
 echo "::notice title=5b. Kept playing::$trace"
-if [ "$last_pos" -lt 35 ]; then
-  fail "After about 45 seconds the position is only ${last_pos}s. Trace:$trace"
+if [ "$last_title" = "$first_title" ]; then
+  fail "After about 3 minutes it never moved on from the 84 s first track. Trace:$trace"
 fi
+
 
 # While it plays, the elapsed-time label should keep changing the picture on screen.
 adb exec-out screencap -p > "$out/playing-a.png"
@@ -247,7 +255,7 @@ echo "::notice title=9. Back button::$(screen_text)"
 
 # 7. Open it again: now it has saved progress, like the books people actually listen to.
 tap_text "$title"
-wait_for "Track 1 of 3" 45 || fail "Reopening \"$title\" with saved progress did not show the player."
+wait_for "Track 2 of 3" 45 || fail "Reopening \"$title\" with saved progress did not show the player."
 sleep 3
 dump
 shot reopened
