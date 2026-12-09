@@ -142,6 +142,16 @@ jobs:
           echo "APK=$RUNNER_TEMP/out/shelf-$version.apk" >> "$GITHUB_ENV"
           ls -la "$RUNNER_TEMP/out"
 
+      # The same build, reporting version 0.0.1, for the in-app update test: it should offer
+      # and install the latest GitHub release. Only the version changes, so this is quick.
+      - name: Build the old-version copy for the update test
+        if: steps.go.outputs.build == 'true' && github.event_name != 'workflow_run'
+        working-directory: mobile/android
+        run: |
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 -PshelfTestVersionName=0.0.1
+          mkdir -p "$RUNNER_TEMP/update-test"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/update-test/shelf-0.0.1-update-test.apk"
+
       # Shelf's release key, as listed in the project's android/signing-secrets.md.
       - name: Check the signing certificate
         if: steps.go.outputs.build == 'true'
@@ -166,6 +176,13 @@ jobs:
           name: shelf-android
           path: ${{ env.APK }}
           retention-days: 14
+
+      - uses: actions/upload-artifact@v5
+        if: steps.go.outputs.build == 'true' && github.event_name != 'workflow_run'
+        with:
+          name: shelf-android-update-test
+          path: ${{ runner.temp }}/update-test
+          retention-days: 3
 
       - name: Attach the APK to the release
         if: steps.release.outputs.tag != ''
@@ -199,6 +216,24 @@ jobs:
         with:
           name: shelf-android
           path: ${{ runner.temp }}/apk
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: shelf-android-update-test
+          path: ${{ runner.temp }}/update-test
+
+      # The in-app update test installs the latest release's APK from GitHub.
+      - name: Find the latest release
+        id: latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: .
+        run: |
+          tag=$(gh api repos/${{ github.repository }}/releases/latest --jq '.tag_name')
+          apk=$(gh api repos/${{ github.repository }}/releases/latest --jq '[.assets[].name | select(endswith(".apk"))] | length')
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "has_apk=$([ "$apk" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "Latest release: $tag (APKs attached: $apk)"
 
       - uses: actions/setup-node@v5
         with:
@@ -276,7 +311,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Install Shelf, sign in and play an audiobook
+      - name: Install Shelf, sign in, play an audiobook, then update from GitHub
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -287,7 +322,9 @@ jobs:
           # clock can stall, so keep audio on.
           # Mobile-like network (latency and bandwidth) rather than a perfect local link.
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -netdelay umts -netspeed hsdpa
-          script: mobile/scripts/android-smoke-test.sh "$(ls ${{ runner.temp }}/apk/*.apk | head -1)" "${{ runner.temp }}/smoke" http://10.0.2.2:9292 tester smoke-pass-123 "Smoke Test Audiobook" http://localhost:9191
+          script: |
+            mobile/scripts/android-smoke-test.sh "$(ls ${{ runner.temp }}/apk/*.apk | head -1)" "${{ runner.temp }}/smoke" http://10.0.2.2:9292 tester smoke-pass-123 "Smoke Test Audiobook" http://localhost:9191
+            if [ "${{ steps.latest.outputs.has_apk }}" = "true" ]; then mobile/scripts/android-update-test.sh "${{ runner.temp }}/update-test/shelf-0.0.1-update-test.apk" "${{ runner.temp }}/smoke" "${{ steps.latest.outputs.version }}"; else echo "::warning::The latest release has no APK yet, so the in-app update test was skipped."; fi
 
       - name: Show what the app asked the server for
         if: always()

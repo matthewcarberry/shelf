@@ -1,17 +1,21 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
-import {BookOpen, LogOut, Server, ShieldCheck} from 'lucide-react-native';
+import {BookOpen, Download, LogOut, Server, ShieldCheck} from 'lucide-react-native';
+import {describeUpdate, runUpdateAction} from '../components/UpdateBanner';
+import type {AppUpdate} from '../useAppUpdate';
 import {colors} from '../theme';
 import type {PlatformOverview, Session} from '../types';
 
-export function MoreScreen({session, sessions, platform, onServerSwitch, onFullApp, onLogout}: {
+export function MoreScreen({session, sessions, platform, onServerSwitch, onFullApp, onLogout, appUpdate}: {
   session: Session;
   sessions: Session[];
   platform: PlatformOverview | null;
   onServerSwitch: (serverId: string) => void;
   onFullApp: () => void;
   onLogout: () => void;
+  appUpdate: AppUpdate;
 }) {
+  const update = appUpdate.supported ? describeUpdate(appUpdate) : null;
   const servers = platform?.servers || sessions.map(saved => ({
     serverId: saved.serverId || saved.serverUrl,
     name: saved.serverName || saved.serverUrl,
@@ -40,6 +44,13 @@ export function MoreScreen({session, sessions, platform, onServerSwitch, onFullA
         </Pressable>
       ))}
       <View style={styles.row}><ShieldCheck color={colors.green} /><View style={styles.rowText}><Text style={styles.label}>Secure mobile session</Text><Text style={styles.muted}>Token stored in the device keychain</Text></View></View>
+      {update && (
+        <View style={styles.row}>
+          <Download color={colors.pink} />
+          <View style={styles.rowText}><Text style={styles.label}>{update.title}</Text><Text style={styles.muted}>{update.detail}</Text>{appUpdate.state.status !== 'up-to-date' && appUpdate.state.status !== 'idle' && <Text style={styles.muted}>Installed: {appUpdate.currentVersion}</Text>}</View>
+          {update.action && <Pressable accessibilityRole="button" style={styles.updateButton} onPress={() => runUpdateAction(appUpdate)}><Text style={styles.updateText}>{update.action === 'Check for updates' ? 'Check' : update.action}</Text></Pressable>}
+        </View>
+      )}
       <Pressable style={[styles.row, styles.logout]} onPress={onLogout}><LogOut color={colors.danger} /><Text style={[styles.label, {color: colors.danger}]}>Sign out</Text></Pressable>
     </View>
   );
@@ -59,4 +70,6 @@ const styles = StyleSheet.create({
   label: {color: colors.text, fontSize: 15, fontWeight: '700'},
   muted: {color: colors.muted, fontSize: 12, lineHeight: 17},
   logout: {marginTop: 12, borderBottomWidth: 0},
+  updateButton: {paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: colors.pinkStrong},
+  updateText: {color: '#fff', fontWeight: '800'},
 });
