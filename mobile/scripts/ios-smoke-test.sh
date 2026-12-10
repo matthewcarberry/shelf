@@ -50,7 +50,7 @@ except Exception as error:
 }
 
 run_flow() {
-  maestro test --no-ansi --format junit --output "$out/$1.xml" --debug-output "$out/maestro-$1" \
+  maestro test --no-ansi --format junit --output "$out/$1.xml" --debug-output "$out/maestro-$1" --test-output-dir "$out/screens" \
     -e OUT="$out" -e SERVER="$server" -e USERNAME="$username" -e PASSWORD="$password" \
     -e TITLE="$title" -e EBOOK="$ebook" "$flows/$1.yaml"
 }

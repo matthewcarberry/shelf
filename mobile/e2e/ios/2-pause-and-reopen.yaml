@@ -5,7 +5,7 @@ appId: com.shelf-stream.shelf
 - extendedWaitUntil:
     visible: "Play"
     timeout: 15000
-- takeScreenshot: ${OUT}/7-paused
+- takeScreenshot: 7-paused
 - tapOn: "Close player"
 - extendedWaitUntil:
     visible: ${TITLE}
@@ -18,7 +18,7 @@ appId: com.shelf-stream.shelf
 - extendedWaitUntil:
     notVisible: "0:00"
     timeout: 20000
-- takeScreenshot: ${OUT}/8-reopened
+- takeScreenshot: 8-reopened
 - tapOn: "Close player"
 - extendedWaitUntil:
     visible: ${TITLE}

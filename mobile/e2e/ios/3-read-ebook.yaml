@@ -5,7 +5,7 @@ appId: com.shelf-stream.shelf
 - extendedWaitUntil:
     visible: ${EBOOK}
     timeout: 30000
-- takeScreenshot: ${OUT}/9-books
+- takeScreenshot: 9-books
 - tapOn: ${EBOOK}
 - extendedWaitUntil:
     visible: "Done"
@@ -13,7 +13,7 @@ appId: com.shelf-stream.shelf
 - extendedWaitUntil:
     visible: ".*quick brown fox.*"
     timeout: 60000
-- takeScreenshot: ${OUT}/10-reading
+- takeScreenshot: 10-reading
 - tapOn: "Done"
 - extendedWaitUntil:
     visible: "Books"
