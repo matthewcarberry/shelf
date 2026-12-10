@@ -11,6 +11,9 @@ app=$1 out=$2 server=$3 username=$4 password=$5 title=$6 ebook=$7 api=$8
 bundle=com.shelf-stream.shelf
 flows="$(cd "$(dirname "$0")/../e2e/ios" && pwd)"
 mkdir -p "$out"
+# GitHub's Mac runners are slow to start Maestro's iOS driver (the default wait is too short).
+export MAESTRO_DRIVER_STARTUP_TIMEOUT=${MAESTRO_DRIVER_STARTUP_TIMEOUT:-300000}
+export MAESTRO_CLI_NO_ANALYTICS=1
 
 note() {
   echo "::notice title=$1::$2"
@@ -22,7 +25,7 @@ fail() {
   echo "::error title=iOS check failed::$1"
   echo "--- Shelf's log lines from the simulator ---"
   xcrun simctl spawn booted log show --last 10m --style compact \
-    --predicate 'process == "ShelfStreamMobile"' 2> /dev/null | tail -150 | tee "$out/app-log.txt"
+    --predicate 'process CONTAINS "ShelfStreamMobile" OR subsystem CONTAINS "com.facebook.react"' 2> /dev/null | tail -150 | tee "$out/app-log.txt"
   exit 1
 }
 
