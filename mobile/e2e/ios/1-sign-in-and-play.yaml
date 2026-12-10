@@ -10,8 +10,14 @@ appId: com.shelf-stream.shelf
 - takeScreenshot: 1-sign-in
 - tapOn:
     id: "server-input"
+# The field starts with https://shelf-stream.com; slow simulators drop some deletes, so
+# erase generously and check the field holds exactly the test server's address.
+- eraseText: 120
 - eraseText: 60
 - inputText: ${SERVER}
+- assertVisible:
+    id: "server-input"
+    text: ${SERVER}
 - tapOn:
     id: "username-input"
 - inputText: ${USERNAME}
