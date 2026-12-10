@@ -5639,11 +5639,8 @@ function AudiobookPlayer({
   const [trackIndex, setTrackIndex] = useState(() => initialAudioTrack(progress, tracks));
   const [trackTime, setTrackTime] = useState(progress?.trackTime || 0);
   const [playing, setPlaying] = useState(false);
-  const [playbackRate, setPlaybackRate] = useState(() => {
-    const stored = Number(window.localStorage.getItem("shelfstream-audio-rate"));
-    const isValidStep = Math.abs(stored * 20 - Math.round(stored * 20)) < 0.000001;
-    return stored >= 0.5 && stored <= 3 && isValidStep ? stored : 1;
-  });
+  // Each book keeps its own speed on this device; a book not listened to yet starts at 1x.
+  const [playbackRate, setPlaybackRate] = useState(() => storedPlaybackRate(book.id));
   const [volume, setVolume] = useState(() => {
     const saved = window.localStorage.getItem("shelfstream-audio-volume");
     if (saved === null) {
@@ -5864,11 +5861,11 @@ function AudiobookPlayer({
   }, [onProgress]);
 
   useEffect(() => {
-    window.localStorage.setItem("shelfstream-audio-rate", String(playbackRate));
+    window.localStorage.setItem(playbackRateKey(book.id), String(playbackRate));
     if (audioRef.current) {
       audioRef.current.playbackRate = playbackRate;
     }
-  }, [playbackRate]);
+  }, [book.id, playbackRate]);
 
   useEffect(() => {
     window.localStorage.setItem("shelfstream-audio-volume", String(volume));
@@ -6416,13 +6413,13 @@ function AudiobookPlayer({
               </div>
               <input
                 type="range"
-                min="0.5"
-                max="3"
+                min={MIN_PLAYBACK_RATE}
+                max={MAX_PLAYBACK_RATE}
                 step="0.05"
                 value={playbackRate}
                 aria-label="Playback speed"
-                style={{ "--player-bar-progress": `${((playbackRate - 0.5) / 2.5) * 100}%` } as React.CSSProperties}
-                onChange={(event) => setPlaybackRate(Number(event.target.value))}
+                style={{ "--player-bar-progress": `${((playbackRate - MIN_PLAYBACK_RATE) / (MAX_PLAYBACK_RATE - MIN_PLAYBACK_RATE)) * 100}%` } as React.CSSProperties}
+                onChange={(event) => setPlaybackRate(clampPlaybackRate(Number(event.target.value)))}
               />
               <div className="player-bar-speed-presets">
                 {[0.8, 1, 1.25, 1.5, 2].map((rate) => (
@@ -6603,6 +6600,26 @@ export function formatAudioTime(value: number) {
   return hours > 0
     ? `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
     : `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+const MIN_PLAYBACK_RATE = 0.1;
+const MAX_PLAYBACK_RATE = 2;
+
+function clampPlaybackRate(value: number) {
+  if (!Number.isFinite(value)) {
+    return 1;
+  }
+  return Math.round(clamp(value, MIN_PLAYBACK_RATE, MAX_PLAYBACK_RATE) * 20) / 20;
+}
+
+function playbackRateKey(bookId: string) {
+  return `shelf-audio-rate:${bookId}`;
+}
+
+function storedPlaybackRate(bookId: string) {
+  const saved = window.localStorage.getItem(playbackRateKey(bookId));
+  const stored = saved === null ? NaN : Number(saved);
+  return stored >= MIN_PLAYBACK_RATE && stored <= MAX_PLAYBACK_RATE ? clampPlaybackRate(stored) : 1;
 }
 
 function formatPlaybackRate(value: number) {

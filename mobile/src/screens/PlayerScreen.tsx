@@ -21,8 +21,10 @@ import {
   Download,
   Gauge,
   ListMusic,
+  Minus,
   Pause,
   Play,
+  Plus,
   RotateCcw,
   RotateCw,
   SkipBack,
@@ -33,6 +35,15 @@ import {
 import {absoluteUrl, addBookmark, getReaderInfo} from '../api';
 import {downloadAudiobook, getOfflineTracks, removeOfflineAudiobook} from '../offline';
 import {loadAudiobook} from '../player';
+import {
+  MAX_SPEED,
+  MIN_SPEED,
+  clampSpeed,
+  loadBookSpeed,
+  previousAction,
+  saveBookSpeed,
+  stepSpeed,
+} from '../playbackSpeed';
 import {colors} from '../theme';
 import type {Book, ReaderInfo, Session} from '../types';
 
@@ -55,11 +66,14 @@ export function PlayerScreen({session, book, onBack}: Props) {
       try {
         const info = await getReaderInfo(session, book.id);
         const localTracks = await getOfflineTracks(book.id);
+        const bookSpeed = await loadBookSpeed(book.id);
         if (!alive) return;
         setReader(info);
         setOffline(Boolean(localTracks));
         loadAudiobook(session, info, localTracks);
-        setSpeed(TrackPlayer.getPlaybackSpeed());
+        // Each book has its own speed; a new book starts at 1x.
+        setSpeed(bookSpeed);
+        TrackPlayer.setPlaybackSpeed(bookSpeed);
       } catch (value) {
         if (alive) setError(value instanceof Error ? value.message : 'Unable to load audiobook');
       }
@@ -103,9 +117,21 @@ export function PlayerScreen({session, book, onBack}: Props) {
   }
 
   function changeSpeed(value: number) {
-    const rounded = Math.round(value * 20) / 20;
+    const rounded = clampSpeed(value);
     setSpeed(rounded);
     TrackPlayer.setPlaybackSpeed(rounded);
+    saveBookSpeed(book.id, rounded);
+  }
+
+  // Like most players: past the first 3 seconds, Previous goes back to the start of the
+  // track; tapped again straight away (or within the first 3 seconds), to the previous track.
+  function previousTrack() {
+    const position = TrackPlayer.getProgress().position || 0;
+    if (previousAction(position, TrackPlayer.getActiveMediaItemIndex() ?? trackIndex) === 'restart') {
+      TrackPlayer.seekTo(0);
+    } else {
+      TrackPlayer.skipToPrevious();
+    }
   }
 
   async function saveCurrentBookmark() {
@@ -161,7 +187,7 @@ export function PlayerScreen({session, book, onBack}: Props) {
         <Text style={styles.time}>-{formatTime(Math.max(0, progress.duration - progress.position))}</Text>
       </View>
       <View style={styles.controls}>
-        <Pressable onPress={() => TrackPlayer.skipToPrevious()} style={styles.controlButton}><SkipBack color={colors.text} size={25} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Previous track" onPress={previousTrack} style={styles.controlButton}><SkipBack color={colors.text} size={25} /></Pressable>
         <Pressable onPress={() => TrackPlayer.seekBy(-15)} style={styles.controlButton}>
           <RotateCcw color={colors.text} size={31} /><Text style={styles.skipNumber}>15</Text>
         </Pressable>
@@ -171,28 +197,37 @@ export function PlayerScreen({session, book, onBack}: Props) {
         <Pressable onPress={() => TrackPlayer.seekBy(15)} style={styles.controlButton}>
           <RotateCw color={colors.text} size={31} /><Text style={styles.skipNumber}>15</Text>
         </Pressable>
-        <Pressable onPress={() => TrackPlayer.skipToNext()} style={styles.controlButton}><SkipForward color={colors.text} size={25} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Next track" onPress={() => TrackPlayer.skipToNext()} style={styles.controlButton}><SkipForward color={colors.text} size={25} /></Pressable>
       </View>
       <View style={styles.toolBar}>
-        <Pressable onPress={() => setSpeedOpen(value => !value)} style={styles.toolButton}><Text style={styles.toolValue}>{formatRate(speed)}</Text><Gauge color="#ffffff" size={22} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Playback speed" onPress={() => setSpeedOpen(value => !value)} style={styles.toolButton}><Text style={styles.toolValue}>{formatRate(speed)}</Text><Gauge color="#ffffff" size={22} /></Pressable>
         <Pressable onPress={() => toggleOffline(!offline)} style={styles.toolButton}><Download color={offline ? colors.pink : '#ffffff'} size={24} /></Pressable>
         <Pressable onPress={saveCurrentBookmark} style={styles.toolButton}><Bookmark color="#ffffff" size={24} /></Pressable>
         <Pressable onPress={() => Share.share({title: book.title, message: `${book.title} by ${book.author}`})} style={styles.toolButton}><Share2 color="#ffffff" size={24} /></Pressable>
         <Pressable onPress={() => Alert.alert(`${reader?.audioTracks.length || 1} tracks`, `Currently playing track ${trackIndex + 1}: ${trackTitle}`)} style={styles.toolButton}><ListMusic color="#ffffff" size={26} /></Pressable>
       </View>
       {speedOpen ? <View style={styles.panel}>
-        <View style={styles.panelTitleRow}><Gauge color={colors.pink} size={19} /><Text style={styles.panelTitle}>Playback speed</Text><Text style={styles.speed}>{speed.toFixed(2)}×</Text></View>
-        <Slider
-          minimumValue={0.5}
-          maximumValue={3}
-          step={0.05}
-          value={speed}
-          onValueChange={changeSpeed}
-          minimumTrackTintColor={colors.pink}
-          maximumTrackTintColor={colors.border}
-          thumbTintColor={colors.pink}
-        />
-        <View style={styles.speedLabels}><Text style={styles.time}>0.5×</Text><Text style={styles.time}>3×</Text></View>
+        <View style={styles.panelTitleRow}><Gauge color={colors.pink} size={19} /><Text style={styles.panelTitle}>Playback speed</Text><Text style={styles.speed}>{formatRate(speed)}×</Text></View>
+        <View style={styles.speedRow}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Slower" disabled={speed <= MIN_SPEED} onPress={() => changeSpeed(stepSpeed(speed, -1))} style={[styles.speedStep, speed <= MIN_SPEED && styles.speedStepDisabled]}>
+            <Minus color="#ffffff" size={22} />
+          </Pressable>
+          <Slider
+            style={styles.speedSlider}
+            minimumValue={MIN_SPEED}
+            maximumValue={MAX_SPEED}
+            step={0.05}
+            value={speed}
+            onValueChange={changeSpeed}
+            minimumTrackTintColor={colors.pink}
+            maximumTrackTintColor={colors.border}
+            thumbTintColor={colors.pink}
+          />
+          <Pressable accessibilityRole="button" accessibilityLabel="Faster" disabled={speed >= MAX_SPEED} onPress={() => changeSpeed(stepSpeed(speed, 1))} style={[styles.speedStep, speed >= MAX_SPEED && styles.speedStepDisabled]}>
+            <Plus color="#ffffff" size={22} />
+          </Pressable>
+        </View>
+        <View style={styles.speedLabels}><Text style={styles.time}>{formatRate(MIN_SPEED)}×</Text><Text style={styles.time}>{formatRate(MAX_SPEED)}×</Text></View>
       </View> : null}
       <View style={styles.offlineRow}>
         <View style={styles.offlineIcon}>{offline ? <Trash2 color={colors.pink} size={20} /> : <Download color={colors.pink} size={20} />}</View>
@@ -258,7 +293,11 @@ const styles = StyleSheet.create({
   panelTitleRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
   panelTitle: {color: colors.text, fontSize: 15, fontWeight: '700'},
   speed: {color: colors.pink, marginLeft: 'auto', fontSize: 16, fontWeight: '800'},
-  speedLabels: {flexDirection: 'row', justifyContent: 'space-between'},
+  speedLabels: {flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: 50},
+  speedRow: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8},
+  speedSlider: {flex: 1, height: 40},
+  speedStep: {width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center'},
+  speedStepDisabled: {opacity: 0.35},
   offlineRow: {backgroundColor: 'rgba(18,18,18,0.82)', borderRadius: 14, padding: 14, marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 12},
   offlineIcon: {width: 38, height: 38, borderRadius: 19, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center'},
   offlineText: {flex: 1, gap: 3},
