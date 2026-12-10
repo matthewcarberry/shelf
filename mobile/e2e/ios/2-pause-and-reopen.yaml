@@ -1,0 +1,25 @@
+# Pauses, closes the player and reopens the book, which should resume where it was.
+appId: com.shelf-stream.shelf
+---
+- tapOn: "Pause"
+- extendedWaitUntil:
+    visible: "Play"
+    timeout: 15000
+- takeScreenshot: ${OUT}/7-paused
+- tapOn: "Close player"
+- extendedWaitUntil:
+    visible: ${TITLE}
+    timeout: 15000
+- tapOn: ${TITLE}
+- extendedWaitUntil:
+    visible: "Track 2 of 3"
+    timeout: 45000
+# The reopened player first shows 0:00, then jumps to the saved position.
+- extendedWaitUntil:
+    notVisible: "0:00"
+    timeout: 20000
+- takeScreenshot: ${OUT}/8-reopened
+- tapOn: "Close player"
+- extendedWaitUntil:
+    visible: ${TITLE}
+    timeout: 15000

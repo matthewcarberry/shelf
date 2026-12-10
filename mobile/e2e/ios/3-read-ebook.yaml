@@ -1,0 +1,20 @@
+# Opens the test EPUB from the Books tab; it opens in the web reader inside the app.
+appId: com.shelf-stream.shelf
+---
+- tapOn: "Books"
+- extendedWaitUntil:
+    visible: ${EBOOK}
+    timeout: 30000
+- takeScreenshot: ${OUT}/9-books
+- tapOn: ${EBOOK}
+- extendedWaitUntil:
+    visible: "Done"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: ".*quick brown fox.*"
+    timeout: 60000
+- takeScreenshot: ${OUT}/10-reading
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Books"
+    timeout: 15000

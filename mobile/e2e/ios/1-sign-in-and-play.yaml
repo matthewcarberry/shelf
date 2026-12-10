@@ -1,0 +1,42 @@
+# Signs in to the test server, opens the test audiobook and starts playing it.
+appId: com.shelf-stream.shelf
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: "Sign in"
+    timeout: 60000
+- takeScreenshot: ${OUT}/1-sign-in
+- tapOn:
+    id: "server-input"
+- eraseText: 60
+- inputText: ${SERVER}
+- tapOn:
+    id: "username-input"
+- inputText: ${USERNAME}
+- tapOn:
+    id: "password-input"
+- inputText: ${PASSWORD}
+- tapOn: "Your books and audiobooks, everywhere."
+- takeScreenshot: ${OUT}/2-filled-in
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "Audio"
+    timeout: 60000
+- takeScreenshot: ${OUT}/3-home
+- tapOn: "Audio"
+- extendedWaitUntil:
+    visible: ${TITLE}
+    timeout: 30000
+- takeScreenshot: ${OUT}/4-audiobooks
+- tapOn: ${TITLE}
+- extendedWaitUntil:
+    visible: "Track 1 of 3"
+    timeout: 45000
+- takeScreenshot: ${OUT}/5-player
+- tapOn: "Play"
+- extendedWaitUntil:
+    visible: "Pause"
+    timeout: 15000
+- takeScreenshot: ${OUT}/6-playing
