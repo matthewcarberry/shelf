@@ -44,7 +44,7 @@ echo "::notice title=3. Audio tab::$(screen_text)"
 
 # 4. Open the audiobook and play it.
 tap_text "$title"
-wait_for "Track 1 of 2" 45 || fail "The player did not open for \"$title\"."
+wait_for "Track 1 of 3" 45 || fail "The player did not open for \"$title\"."
 sleep 3
 dump
 shot player
@@ -56,6 +56,55 @@ if ! adb shell dumpsys media_session | grep -q -E "state=PlaybackState \{state=(
   fail "The audiobook is not playing (no PLAYING media session for Shelf)."
 fi
 echo "::notice title=5. Playing::Android reports Shelf's media session as PLAYING."
+
+# Keep playing for a while and follow the media session: the track must not change and
+# the position must keep moving forward (real books once jumped tracks and restarted).
+session_state() {
+  adb shell dumpsys media_session > "$out/session.txt"
+  python3 - "$out/session.txt" "$(adb shell cat /proc/uptime | cut -d' ' -f1)" <<'PY'
+import re, sys
+text = open(sys.argv[1]).read()
+uptime_ms = float(sys.argv[2]) * 1000
+block = text[text.find("com.shelfstream.mobile"):]
+state = re.search(r"state=PlaybackState \{state=(\w+)(?:\(\d+\))?, position=(-?\d+), buffered position=-?\d+, speed=([\d.]+), updated=(\d+)", block)
+title = re.search(r"description=([^,\n]*)", block)
+if not state:
+    print("none 0 ?")
+    sys.exit()
+name, pos, speed, updated = state.group(1), int(state.group(2)), float(state.group(3)), int(state.group(4))
+if name in ("PLAYING", "3"):
+    pos += max(0, uptime_ms - updated) * speed
+print(name, round(pos / 1000), (title.group(1).strip() if title else "?").replace(" ", "_"))
+PY
+}
+first_title=""
+last_title=""
+last_pos=-1
+trace=""
+for i in $(seq 1 60); do
+  read -r st pos ttl <<< "$(session_state)"
+  trace="$trace $st:${pos}s:$ttl"
+  [ -z "$first_title" ] && first_title=$ttl
+  if [ -n "$last_title" ] && [ "$ttl" != "$last_title" ]; then
+    # Only the natural end of the 84 s first track may change the track.
+    if [ "$last_title" != "$first_title" ] || [ "$last_pos" -lt 78 ]; then
+      fail "Playback jumped from \"$last_title\" to \"$ttl\" at ${last_pos}s. Trace:$trace"
+    fi
+  elif [ "$pos" -lt "$last_pos" ]; then
+    fail "Playback went back from ${last_pos}s to ${pos}s. Trace:$trace"
+  fi
+  if [ "$st" != "PLAYING" ] && [ "$st" != "3" ]; then
+    fail "Playback stopped (state $st) after ${last_pos}s. Trace:$trace"
+  fi
+  last_title=$ttl
+  last_pos=$pos
+  sleep 3
+done
+echo "::notice title=5b. Kept playing::$trace"
+if [ "$last_title" = "$first_title" ]; then
+  fail "After about 3 minutes it never moved on from the 84 s first track. Trace:$trace"
+fi
+
 
 # While it plays, the elapsed-time label should keep changing the picture on screen.
 adb exec-out screencap -p > "$out/playing-a.png"
@@ -112,11 +161,15 @@ echo "::notice title=9. Back button::$(screen_text)"
 
 # 7. Open it again: now it has saved progress, like the books people actually listen to.
 tap_text "$title"
-wait_for "Track 1 of 2" 45 || fail "Reopening \"$title\" with saved progress did not show the player."
+wait_for "Track 2 of 3" 45 || fail "Reopening \"$title\" with saved progress did not show the player."
 sleep 3
 dump
 shot reopened
 echo "::notice title=10. Reopened with progress::$(screen_text)"
+resumed=$(screen_text | tr '|' '\n' | grep -m1 -E '^[0-9]+:[0-9]{2}$' | awk -F: '{print $1 * 60 + $2}')
+if [ -z "$resumed" ] || [ "$resumed" -lt $((elapsed - 5)) ]; then
+  fail "Reopening \"$title\" started at ${resumed:-?}s instead of where it was left (${elapsed}s)."
+fi
 adb shell input keyevent KEYCODE_BACK
 wait_for "$title" 15 || fail "Back did not return to the audiobook list after reopening."
 
@@ -124,4 +177,5 @@ adb logcat -d > "$out/logcat.txt"
 if [ -z "$(adb shell pidof "$pkg")" ] || grep -q "FATAL EXCEPTION" "$out/logcat.txt"; then
   fail "Shelf crashed during the check."
 fi
+player_log
 echo "All Android checks passed."

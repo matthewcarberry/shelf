@@ -249,20 +249,60 @@ jobs:
           command -v ffmpeg > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
           lib="$RUNNER_TEMP/shelf/library/Test Author/Smoke Test Audiobook"
           mkdir -p "$lib" "$RUNNER_TEMP/shelf/data"
-          ffmpeg -loglevel error -f lavfi -i "sine=frequency=440:duration=180" -c:a libmp3lame -b:a 64k \
-            -metadata title="Chapter One" -metadata album="Smoke Test Audiobook" \
-            -metadata artist="Test Author" -metadata track=1 "$lib/01.mp3"
-          # Real books have cover art and several tracks; a cover once crashed the Android
-          # player (artworkUrl sent with headers), so the test book has both.
-          ffmpeg -loglevel error -f lavfi -i "sine=frequency=660:duration=60" -c:a libmp3lame -b:a 64k \
-            -metadata title="Chapter Two" -metadata album="Smoke Test Audiobook" \
-            -metadata artist="Test Author" -metadata track=2 "$lib/02.mp3"
+          # Like a real audiobook: VBR stereo MP3s with the cover embedded, a short first
+          # track and a long one, and a cover.jpg; plus more audiobooks, as on a real server.
           ffmpeg -loglevel error -f lavfi -i "color=c=0xd6336c:s=600x600" -frames:v 1 "$lib/cover.jpg"
+          n=0
+          # Noise at 128 kb/s so the files are as big as real ones (track 2 is ~24 MB): the
+          # player's preloading of a big next track once starved the current one.
+          for len in 84 1500 600; do
+            n=$((n + 1))
+            ffmpeg -loglevel error -f lavfi -i "anoisesrc=color=pink:amplitude=0.05:duration=$len" -i "$lib/cover.jpg" \
+              -map 0:a -map 1:v -ac 2 -ar 44100 -c:a libmp3lame -b:a 128k -c:v copy -id3v2_version 3 \
+              -metadata:s:v title="Album cover" -metadata:s:v comment="Cover (front)" \
+              -metadata title="Chapter $n" -metadata album="Smoke Test Audiobook" \
+              -metadata artist="Test Author" -metadata track=$n "$lib/0$n.mp3"
+          done
+          for b in $(seq 1 12); do
+            extra="$RUNNER_TEMP/shelf/library/Other Author/Zz Extra Book $b"
+            mkdir -p "$extra"
+            ffmpeg -loglevel error -f lavfi -i "sine=frequency=500:duration=5" -c:a libmp3lame -b:a 32k \
+              -metadata title="Part 1" -metadata album="Zz Extra Book $b" -metadata artist="Other Author" "$extra/01.mp3"
+          done
           DATA_DIR="$RUNNER_TEMP/shelf/data" LIBRARY_DIR="$RUNNER_TEMP/shelf/library" PORT=9191 \
             AUTH_ENABLED=true APP_USERNAME=tester APP_PASSWORD=smoke-pass-123 COOKIE_SECURE=false \
             nohup node server/index.js > "$RUNNER_TEMP/shelf/server.log" 2>&1 &
           for i in $(seq 1 30); do grep -q "Library scan complete" "$RUNNER_TEMP/shelf/server.log" && break; sleep 1; done
           cat "$RUNNER_TEMP/shelf/server.log"
+
+      # Matt reaches Shelf through Nginx Proxy Manager (shelf-stream.com), where the app's
+      # audio skipped and restarted while direct LAN playback was fine. Put the same kind of
+      # proxy (buffering on, gzip on) in front of the test server and test through it.
+      - name: Put an nginx proxy in front of the test server
+        working-directory: .
+        run: |
+          command -v nginx > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q nginx; }
+          sudo tee /etc/nginx/conf.d/shelf.conf > /dev/null <<'NGINX'
+          server {
+            listen 9292;
+            gzip on;
+            client_max_body_size 0;
+            location / {
+              proxy_pass http://127.0.0.1:9191;
+              proxy_http_version 1.1;
+              proxy_set_header Host $host;
+              proxy_set_header X-Forwarded-Proto $scheme;
+              proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+              proxy_set_header Upgrade $http_upgrade;
+              proxy_set_header Connection "";
+              proxy_read_timeout 1800s;
+              proxy_send_timeout 1800s;
+            }
+            access_log /var/log/nginx/shelf-access.log;
+          }
+          NGINX
+          sudo nginx -t && (sudo systemctl restart nginx || sudo nginx)
+          curl -s -o /dev/null -w "proxy check: %{http_code}\n" http://localhost:9292/
 
       - name: Enable KVM
         working-directory: .
@@ -280,9 +320,10 @@ jobs:
           disable-animations: true
           # The default options include -noaudio; without an audio device the player's
           # clock can stall, so keep audio on.
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          # Mobile-like network (latency and bandwidth) rather than a perfect local link.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -netdelay umts -netspeed hsdpa
           script: |
-            mobile/scripts/android-smoke-test.sh "$(ls ${{ runner.temp }}/apk/*.apk | head -1)" "${{ runner.temp }}/smoke" http://10.0.2.2:9191 tester smoke-pass-123 "Smoke Test Audiobook" http://localhost:9191
+            mobile/scripts/android-smoke-test.sh "$(ls ${{ runner.temp }}/apk/*.apk | head -1)" "${{ runner.temp }}/smoke" http://10.0.2.2:9292 tester smoke-pass-123 "Smoke Test Audiobook" http://localhost:9191
             if [ "${{ steps.latest.outputs.has_apk }}" = "true" ]; then mobile/scripts/android-update-test.sh "${{ runner.temp }}/update-test/shelf-0.0.1-update-test.apk" "${{ runner.temp }}/smoke" "${{ steps.latest.outputs.version }}"; else echo "::warning::The latest release has no APK yet, so the in-app update test was skipped."; fi
 
       - name: Show what the app asked the server for
@@ -291,6 +332,8 @@ jobs:
         run: |
           cp "$RUNNER_TEMP/shelf/server.log" "$RUNNER_TEMP/smoke/" 2> /dev/null || true
           tail -50 "$RUNNER_TEMP/shelf/server.log" || true
+          echo "--- proxy access log ---"
+          sudo tail -80 /var/log/nginx/shelf-access.log || true
 
       - uses: actions/upload-artifact@v5
         if: always()

@@ -46,7 +46,10 @@ export function initializePlayer(session: Session): void {
   TrackPlayer.setupPlayer({
     contentType: 'speech',
     handleAudioBecomingNoisy: true,
-    cache: {maxSizeBytes: 2 * 1024 * 1024 * 1024, preloading: {window: 2}},
+    // No whole-track preloading: preloading the next track (often 20+ MB) filled the
+    // player's buffer, so the current track ran dry after a minute or so and playback
+    // stuttered and skipped. The player still buffers ahead within the current track.
+    cache: {maxSizeBytes: 2 * 1024 * 1024 * 1024},
     progressSync: {
       intervalSeconds: 10,
       http: {
@@ -100,8 +103,25 @@ export function loadAudiobook(
   TrackPlayer.setMediaItems(mediaItems(session, reader, localPaths), startIndex);
   const trackTime = Number(reader.progress?.trackTime) || 0;
   if (trackTime > 0) {
-    TrackPlayer.seekTo(trackTime);
+    seekWhenLoaded(startIndex, trackTime);
   }
+}
+
+// setMediaItems reaches the player asynchronously, so a seek sent straight after it was
+// overwritten and books always reopened at 0:00. Wait until the track is loaded first.
+let pendingSeek: ReturnType<typeof setInterval> | null = null;
+function seekWhenLoaded(index: number, position: number): void {
+  if (pendingSeek) clearInterval(pendingSeek);
+  const started = Date.now();
+  pendingSeek = setInterval(() => {
+    const loaded = TrackPlayer.getActiveMediaItemIndex() === index
+      && Number((TrackPlayer.getProgress() as {duration?: number}).duration) > 0;
+    if (loaded || Date.now() - started > 10000) {
+      clearInterval(pendingSeek!);
+      pendingSeek = null;
+      if (loaded) TrackPlayer.seekTo(position);
+    }
+  }, 150);
 }
 
 export async function updateAutomotiveLibrary(

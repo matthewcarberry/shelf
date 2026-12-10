@@ -18,6 +18,13 @@ shot() {
   adb exec-out screencap -p > "$out/$step-$1.png"
 }
 
+# Player-related log lines, printed to the job log (artifacts can't always be fetched).
+player_log() {
+  echo "::group::Player log"
+  grep -iE "ExoPlayer|TrackPlayer|Media3|MediaSession|HttpDataSource|CacheDataSource|DefaultLoadControl|PlaybackException|AudioTrack" "$out/logcat.txt" | grep -vE "chatty|AccessibilityNodeInfoDumper" | tail -300
+  echo "::endgroup::"
+}
+
 fail() {
   dump
   shot failure
@@ -26,6 +33,7 @@ fail() {
   # GitHub shows only a few annotations, so print the relevant log lines too.
   echo "--- Relevant logcat lines ---"
   grep -E "PackageInstaller|InstallStart|ActivityTaskManager: START|ReactNativeJS|ShelfUpdater|AndroidRuntime" "$out/logcat.txt" | tail -60
+  player_log
   if grep -q "FATAL EXCEPTION" "$out/logcat.txt"; then
     echo "::error title=Crash::$(grep -m1 -A4 'FATAL EXCEPTION' "$out/logcat.txt" | tr '\n' ' ' | cut -c1-900)"
   fi
