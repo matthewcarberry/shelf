@@ -218,7 +218,8 @@ note "13. Speed buttons" "$(screen_text)"
 adb shell input keyevent KEYCODE_BACK
 wait_for "$title" 15 || fail "Back did not return to the audiobook list after changing speed."
 tap_text "$title"
-wait_for "Track 1 of 3" 45 || fail "Reopening \"$title\" after changing speed did not show the player."
+# Previous was tapped while paused, so the server still has the earlier spot; any track will do.
+wait_for "Car playback" 45 || fail "Reopening \"$title\" after changing speed did not show the player."
 sleep 2
 scroll_down
 tap_text "Playback speed"
