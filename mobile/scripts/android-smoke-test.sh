@@ -171,7 +171,21 @@ if [ -z "$resumed" ] || [ "$resumed" -lt $((elapsed - 5)) ]; then
   fail "Reopening \"$title\" started at ${resumed:-?}s instead of where it was left (${elapsed}s)."
 fi
 
+# The player is taller than the screen: the cover fills the top and the transport row sits
+# at the bottom edge, only the (taller) Play button showing. Scroll to the end first.
+scroll_down() {
+  local width height
+  read -r width height <<< "$(adb shell wm size | grep -o -E '[0-9]+x[0-9]+' | tail -1 | tr x ' ')"
+  for _ in 1 2; do
+    adb shell input swipe $((width / 2)) $((height * 3 / 4)) $((width / 2)) $((height / 4)) 300
+    sleep 1
+  done
+  sleep 1
+  dump
+}
+
 # 8. Previous track: past 3 seconds it restarts the track; tapped again, it goes back a track.
+scroll_down
 tap_text "Previous track"
 sleep 3
 dump
@@ -186,11 +200,7 @@ wait_for "Track 1 of 3" 15 || fail "Previous within the first 3 seconds did not 
 note "12. Previous again goes back a track" "$(screen_text)"
 
 # 9. Playback speed: new books start at 1x, the + button adds 0.1, and the book keeps it.
-scroll_down() {
-  read -r width height <<< "$(adb shell wm size | grep -o -E '[0-9]+x[0-9]+' | tail -1 | tr x ' ')"
-  adb shell input swipe $((width / 2)) $((height * 3 / 4)) $((width / 2)) $((height / 4)) 400
-  sleep 2
-}
+scroll_down
 tap_text "Playback speed"
 sleep 2
 scroll_down
@@ -210,6 +220,7 @@ wait_for "$title" 15 || fail "Back did not return to the audiobook list after ch
 tap_text "$title"
 wait_for "Track 1 of 3" 45 || fail "Reopening \"$title\" after changing speed did not show the player."
 sleep 2
+scroll_down
 tap_text "Playback speed"
 sleep 2
 scroll_down
