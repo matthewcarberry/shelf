@@ -43,7 +43,8 @@ jobs:
   test-library:
     name: Make the test library
     if: github.event_name != 'workflow_run'
-    runs-on: ubuntu-latest
+    # ubuntu-latest moved to 26.04, whose default package sources have no ffmpeg.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
