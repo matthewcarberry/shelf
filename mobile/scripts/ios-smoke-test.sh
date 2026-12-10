@@ -12,7 +12,7 @@ bundle=com.shelf-stream.shelf
 flows="$(cd "$(dirname "$0")/../e2e/ios" && pwd)"
 mkdir -p "$out"
 # GitHub's Mac runners are slow to start Maestro's iOS driver (the default wait is too short).
-export MAESTRO_DRIVER_STARTUP_TIMEOUT=${MAESTRO_DRIVER_STARTUP_TIMEOUT:-300000}
+export MAESTRO_DRIVER_STARTUP_TIMEOUT=${MAESTRO_DRIVER_STARTUP_TIMEOUT:-900000}
 export MAESTRO_CLI_NO_ANALYTICS=1
 
 note() {

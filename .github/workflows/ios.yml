@@ -74,6 +74,24 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
+      # Booting takes many minutes on these machines, so start it now, while the app builds.
+      # iOS 18 if it's there: newer simulators are much slower on Intel Macs.
+      - name: Start booting an iPhone simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          version = lambda r: [int(x) for x in r.split("iOS-")[-1].split("-")]
+          runtimes = sorted((r for r in devices if "iOS" in r), key=version, reverse=True)
+          runtimes.sort(key=lambda r: version(r)[0] != 18)
+          for runtime in runtimes:
+              phones = [d for d in devices[runtime] if d["name"].startswith("iPhone") and "Pro" in d["name"]] or [d for d in devices[runtime] if d["name"].startswith("iPhone")]
+              if phones:
+                  print(phones[0]["udid"]); print(phones[0]["name"], runtime, file=sys.stderr); break
+          ')
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+
       - name: Show Xcode version
         run: xcodebuild -version
 
@@ -145,19 +163,9 @@ jobs:
           echo "SHELF_URL=http://$ip:9191" >> "$GITHUB_ENV"
           curl -s -o /dev/null -w "server check at http://$ip:9191: %{http_code}\n" "http://$ip:9191/api/health"
 
-      - name: Boot an iPhone simulator
+      - name: Wait for the iPhone simulator
         run: |
-          udid=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
-          devices = json.load(sys.stdin)["devices"]
-          runtimes = sorted((r for r in devices if "iOS" in r), key=lambda r: [int(x) for x in r.split("iOS-")[-1].split("-")])
-          for runtime in reversed(runtimes):
-              phones = [d for d in devices[runtime] if d["name"].startswith("iPhone") and "Pro" in d["name"]] or [d for d in devices[runtime] if d["name"].startswith("iPhone")]
-              if phones:
-                  print(phones[0]["udid"]); print(phones[0]["name"], runtime, file=sys.stderr); break
-          ')
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b > /dev/null
+          xcrun simctl bootstatus "$SIM_UDID" -b > /dev/null
           echo "::notice title=Simulator::$(xcrun simctl list devices booted | grep Booted | xargs)"
 
       - name: Install Shelf, sign in, play, pause, reopen, read
@@ -182,7 +190,8 @@ jobs:
   ipa:
     name: Build the sideloadable .ipa
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
-    runs-on: macos-latest
+    # Intel Macs build for iPhones just as well, and are easier to get than Apple-silicon ones.
+    runs-on: macos-15-intel
     timeout-minutes: 60
     permissions:
       contents: write
