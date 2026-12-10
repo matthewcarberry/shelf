@@ -23,9 +23,29 @@ note() {
 fail() {
   xcrun simctl io booted screenshot "$out/failure.png" > /dev/null 2>&1
   echo "::error title=iOS check failed::$1"
+  # Artifacts can't always be fetched, so print what's on screen and the app's own log.
+  echo "--- On screen ---"
+  maestro hierarchy 2> /dev/null | python3 -c '
+import json, sys
+def walk(node):
+    attrs = node.get("attributes", {})
+    for key in ("text", "accessibilityText", "resource-id"):
+        if attrs.get(key):
+            print(key + ": " + attrs[key])
+    for child in node.get("children", []):
+        walk(child)
+try:
+    walk(json.load(sys.stdin))
+except Exception as error:
+    print("(no hierarchy:", error, ")")
+' | awk '!seen[$0]++' | head -80
   echo "--- Shelf's log lines from the simulator ---"
-  xcrun simctl spawn booted log show --last 10m --style compact \
-    --predicate 'process CONTAINS "ShelfStreamMobile" OR subsystem CONTAINS "com.facebook.react"' 2> /dev/null | tail -150 | tee "$out/app-log.txt"
+  xcrun simctl spawn booted log show --last 15m --style compact \
+    --predicate 'process == "ShelfStreamMobile" AND NOT category CONTAINS "xctest" AND NOT subsystem BEGINSWITH "com.apple.xpc" AND NOT subsystem BEGINSWITH "com.apple.dt"' \
+    2> /dev/null > "$out/app-log.txt"
+  grep -iE "error|fault|exception|javascript|react|RNTP|ATS|App Transport|NSURL|crash" "$out/app-log.txt" | tail -80
+  echo "--- Crash reports ---"
+  ls -t ~/Library/Logs/DiagnosticReports/ 2> /dev/null | grep -i shelf | head -3 | while read -r f; do head -60 ~/Library/Logs/DiagnosticReports/"$f"; done
   exit 1
 }
 

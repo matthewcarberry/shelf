@@ -20,16 +20,37 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     reactNativeDelegate = delegate
     reactNativeFactory = factory
+    self.launchOptions = launchOptions
 
-    window = UIWindow(frame: UIScreen.main.bounds)
+    // The phone's window is made by SceneDelegate (set in Info.plist): the app declares
+    // scenes for CarPlay, and with scenes iOS never shows a window made here.
+    return true
+  }
 
+  var launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+}
+
+/// Shows Shelf's React Native screens in the phone's window scene.
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+  var window: UIWindow?
+
+  func scene(
+    _ scene: UIScene,
+    willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions
+  ) {
+    guard let windowScene = scene as? UIWindowScene,
+          let app = UIApplication.shared.delegate as? AppDelegate,
+          let factory = app.reactNativeFactory else { return }
+    let window = UIWindow(windowScene: windowScene)
+    self.window = window
+    app.window = window
     factory.startReactNative(
       withModuleName: "ShelfStreamMobile",
       in: window,
-      launchOptions: launchOptions
+      launchOptions: app.launchOptions
     )
-
-    return true
+    window.makeKeyAndVisible()
   }
 }
 
