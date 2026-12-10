@@ -61,7 +61,9 @@ jobs:
     name: Compile and test on the iPhone simulator
     needs: test-library
     if: github.event_name != 'workflow_run'
-    runs-on: macos-latest
+    # Intel Macs: in Dec 2026 the Apple-silicon pool was so short that this job was
+    # cancelled four times without ever getting a machine.
+    runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
