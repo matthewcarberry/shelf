@@ -108,7 +108,9 @@ jobs:
         working-directory: mobile/ios
         run: pod install
 
-      - name: Build (Release, unsigned)
+      # Signed "to run locally": without any signature the simulator refuses the app keychain
+      # access ("a required entitlement isn't present"), so signing in fails.
+      - name: Build (Release, for the simulator)
         working-directory: mobile/ios
         run: |
           set -o pipefail
@@ -120,7 +122,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/dd" \
             ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
             build | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "error:|warning: .*deprecated|\*\* BUILD" || true
           grep -q "\*\* BUILD SUCCEEDED \*\*" "$RUNNER_TEMP/xcodebuild.log"
 
