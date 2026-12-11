@@ -6047,3 +6047,33 @@ button.book-details-mark:focus-visible {
   width: auto;
   margin-top: 4px;
 }
+
+.user-row .user-reset-button {
+  width: auto;
+  min-height: 40px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, transform 0.08s, box-shadow 0.15s;
+}
+
+.user-row .user-reset-button:hover:not(:disabled) {
+  color: var(--on-accent);
+  background: var(--accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.user-row .user-reset-button:active:not(:disabled) {
+  transform: scale(0.95);
+  background: var(--accent-strong);
+}
+
+.user-row .user-reset-button:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.user-row input.user-generated-password {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}

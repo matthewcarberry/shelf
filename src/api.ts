@@ -482,6 +482,12 @@ export async function updateUser(
   return data.user;
 }
 
+export async function resetUserPassword(userId: string): Promise<{ user: User; password: string }> {
+  return request<{ user: User; password: string }>(`/api/users/${userId}/reset-password`, {
+    method: "POST"
+  });
+}
+
 export async function updateUserPassword(userId: string, password: string): Promise<User> {
   const data = await request<{ user: User }>(`/api/users/${userId}/password`, {
     method: "PUT",

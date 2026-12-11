@@ -131,6 +131,7 @@ import {
   updateServerMember,
   updateUser,
   updateOwnPassword,
+  resetUserPassword,
   updateReadingActivity,
   updateUserPassword
 } from "./api";
@@ -1622,6 +1623,17 @@ export function App() {
     );
   }
 
+  if (auth.enabled && auth.authenticated && auth.user?.mustChangePassword) {
+    return (
+      <ForcePasswordChange
+        user={auth.user}
+        onDone={() => setAuth((value) => (value && value.user ? { ...value, user: { ...value.user, mustChangePassword: false } } : value))}
+        onError={(error, fallback) => setMessage(error instanceof Error ? error.message : fallback)}
+        message={message}
+      />
+    );
+  }
+
   const activeLibraryType: MediaType | null = activeView === "ebooks"
     ? "ebook"
     : activeView === "audiobooks"
@@ -2933,6 +2945,90 @@ function SkipSecondsField({
   );
 }
 
+function ForcePasswordChange({
+  user,
+  message,
+  onDone,
+  onError
+}: {
+  user: User;
+  message: string;
+  onDone: () => void;
+  onError: (error: unknown, fallback: string) => void;
+}) {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [localMessage, setLocalMessage] = useState("");
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setLocalMessage("");
+    if (newPassword.length < 8) {
+      setLocalMessage("Use at least 8 characters for the new password.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setLocalMessage("The new passwords do not match.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await updateOwnPassword(currentPassword, newPassword);
+      onDone();
+    } catch (error) {
+      onError(error, "Unable to update password");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="login-screen">
+      <form className="login-panel" onSubmit={(event) => void handleSubmit(event)}>
+        <h1>Set your own password</h1>
+        <p>
+          Hi {user.displayName || user.username}. Your password was reset by an administrator.
+          Choose a new one to continue.
+        </p>
+        {localMessage || message ? <div className="message-bar inline-message">{localMessage || message}</div> : null}
+        <label className="field-stack">
+          <span>Temporary password</span>
+          <input
+            value={currentPassword}
+            type="password"
+            autoComplete="current-password"
+            onChange={(event) => setCurrentPassword(event.target.value)}
+          />
+        </label>
+        <label className="field-stack">
+          <span>New password</span>
+          <input
+            value={newPassword}
+            type="password"
+            autoComplete="new-password"
+            onChange={(event) => setNewPassword(event.target.value)}
+          />
+        </label>
+        <label className="field-stack">
+          <span>Confirm new password</span>
+          <input
+            value={confirmPassword}
+            type="password"
+            autoComplete="new-password"
+            onChange={(event) => setConfirmPassword(event.target.value)}
+          />
+        </label>
+        <button type="submit" className="primary-button login-button" disabled={busy}>
+          {busy ? <Loader2 className="spin" size={18} /> : <LockKeyhole size={18} />}
+          Save password
+        </button>
+      </form>
+    </div>
+  );
+}
+
 function AccountSettingsPanel({
   user,
   onClose,
@@ -3716,9 +3812,17 @@ function UserManagementPanel({
     }
   };
 
+  const [resetting, setResetting] = useState<string | null>(null);
+  const [generated, setGenerated] = useState<Record<string, boolean>>({});
+
+  // Typed passwords save automatically when the field loses focus or Enter is pressed.
   const handlePasswordChange = async (user: User) => {
     const password = passwords[user.id] || "";
-    if (!password) {
+    if (!password || generated[user.id]) {
+      return;
+    }
+    if (password.length < 8) {
+      onError(new Error("Passwords need at least 8 characters"), "Password too short");
       return;
     }
 
@@ -3727,6 +3831,19 @@ function UserManagementPanel({
       setPasswords((items) => ({ ...items, [user.id]: "" }));
     } catch (error) {
       onError(error, "Unable to update password");
+    }
+  };
+
+  const handleReset = async (user: User) => {
+    setResetting(user.id);
+    try {
+      const result = await resetUserPassword(user.id);
+      setPasswords((items) => ({ ...items, [user.id]: result.password }));
+      setGenerated((items) => ({ ...items, [user.id]: true }));
+    } catch (error) {
+      onError(error, "Unable to reset password");
+    } finally {
+      setResetting(null);
     }
   };
 
@@ -3799,14 +3916,27 @@ function UserManagementPanel({
               </select>
               <input
                 value={passwords[user.id] || ""}
-                type="password"
+                type={generated[user.id] ? "text" : "password"}
+                className={generated[user.id] ? "user-generated-password" : undefined}
                 placeholder="new password"
+                readOnly={generated[user.id]}
+                title={generated[user.id] ? "Generated password: give this to the user. They'll be asked to choose their own at sign-in." : undefined}
+                onFocus={(event) => generated[user.id] && event.currentTarget.select()}
+                onBlur={() => void handlePasswordChange(user)}
+                onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
                 onChange={(event) =>
                   setPasswords((items) => ({ ...items, [user.id]: event.target.value }))
                 }
               />
-              <button type="button" className="secondary-button" onClick={() => void handlePasswordChange(user)}>
-                Reset
+              <button
+                type="button"
+                className="secondary-button user-reset-button"
+                disabled={resetting === user.id}
+                title="Clear this user's password and generate a new random one"
+                onClick={() => void handleReset(user)}
+              >
+                {resetting === user.id ? <Loader2 className="spin" size={14} /> : <RotateCcw size={14} />}
+                {generated[user.id] ? "Reset again" : "Reset"}
               </button>
               <button
                 type="button"

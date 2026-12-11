@@ -278,7 +278,7 @@ export class SqliteStore {
     return publicUser(next);
   }
 
-  async setUserPassword(userId, passwordHash) {
+  async setUserPassword(userId, passwordHash, { mustChangePassword = false } = {}) {
     const user = this.getUser(userId);
     if (!user) {
       return null;
@@ -287,6 +287,7 @@ export class SqliteStore {
     this.db.users[userId] = {
       ...user,
       passwordHash,
+      mustChangePassword: Boolean(mustChangePassword),
       updatedAt: new Date().toISOString()
     };
     await this.save();
@@ -1314,6 +1315,7 @@ function publicUser(user) {
     username: user.username,
     displayName: user.displayName,
     role: user.role,
+    mustChangePassword: Boolean(user.mustChangePassword),
     createdAt: user.createdAt,
     updatedAt: user.updatedAt
   };
