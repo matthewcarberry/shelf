@@ -10,9 +10,8 @@ appId: com.shelf-stream.shelf
 - takeScreenshot: 1-sign-in
 - tapOn:
     id: "server-input"
-# The field starts with https://shelf-stream.com. Tapping puts the cursor mid-text, so
-# clear it with the field's clear button, then check it holds exactly the test server.
-- tapOn: "Clear text"
+# The field starts with https://shelf-stream.com and selects it all when tapped, so
+# typing replaces it. Check it then holds exactly the test server's address.
 - inputText: ${SERVER}
 - assertVisible:
     id: "server-input"
