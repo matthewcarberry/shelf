@@ -3,10 +3,10 @@ appId: com.shelf-stream.shelf
 ---
 - tapOn: "More"
 - extendedWaitUntil:
-    visible: "Full Shelf"
+    visible: "Full Shelf.*"
     timeout: 15000
 - takeScreenshot: 11-more
-- tapOn: "Full Shelf"
+- tapOn: "Full Shelf.*"
 - extendedWaitUntil:
     visible: ".*Smoke Test Audiobook.*"
     timeout: 60000
