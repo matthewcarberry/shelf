@@ -38,10 +38,10 @@ appId: com.shelf-stream.shelf
 - takeScreenshot: 3-home
 - tapOn: "Audio"
 - extendedWaitUntil:
-    visible: ${TITLE}
+    visible: ".*${TITLE}.*"
     timeout: 30000
 - takeScreenshot: 4-audiobooks
-- tapOn: ${TITLE}
+- tapOn: ".*${TITLE}.*"
 - extendedWaitUntil:
     visible: "Track 1 of 3"
     timeout: 45000

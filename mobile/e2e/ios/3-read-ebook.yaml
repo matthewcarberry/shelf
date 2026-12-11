@@ -3,10 +3,10 @@ appId: com.shelf-stream.shelf
 ---
 - tapOn: "Books"
 - extendedWaitUntil:
-    visible: ${EBOOK}
+    visible: ".*${EBOOK}.*"
     timeout: 30000
 - takeScreenshot: 9-books
-- tapOn: ${EBOOK}
+- tapOn: ".*${EBOOK}.*"
 - extendedWaitUntil:
     visible: "Done"
     timeout: 15000
