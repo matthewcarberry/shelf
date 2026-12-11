@@ -114,7 +114,7 @@ after=$(saved_position "$title")
 note "4. Paused and reopened" "Reopened on track 2 where it was left; the server has ${after}s."
 
 run_flow 3-read-ebook || fail "Opening the EPUB \"$ebook\" in the reader failed."
-note "5. Read an e-book" "\"$ebook\" opened in the reader and shows its text."
+note "5. Read an e-book" "\"$ebook\" opened in the in-app reader, which laid out its pages."
 
 run_flow 4-full-shelf || fail "Opening Full Shelf (the web app) failed."
 note "6. Full Shelf" "The web app opened inside the app and lists the library."
