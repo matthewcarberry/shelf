@@ -1,10 +1,15 @@
 # Pauses, closes the player and reopens the book, which should resume where it was.
 appId: com.shelf-stream.shelf
 ---
-- tapOn: "Pause"
-- extendedWaitUntil:
-    visible: "Play"
-    timeout: 15000
+# The playing screen never stops changing (the timer ticks), so a tap can get lost; try
+# again if the button hasn't turned back into Play.
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn: "Pause"
+      - extendedWaitUntil:
+          visible: "Play"
+          timeout: 8000
 - takeScreenshot: 7-paused
 - tapOn: "Close player"
 - extendedWaitUntil:
