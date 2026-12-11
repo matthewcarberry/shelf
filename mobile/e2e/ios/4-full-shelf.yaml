@@ -1,10 +1,13 @@
 # Opens the full web app from the More tab.
 appId: com.shelf-stream.shelf
 ---
-- tapOn: "More"
-- extendedWaitUntil:
-    visible: "Full Shelf.*"
-    timeout: 15000
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn: "More"
+      - extendedWaitUntil:
+          visible: "Full Shelf.*"
+          timeout: 10000
 - takeScreenshot: 11-more
 - tapOn: "Full Shelf.*"
 - extendedWaitUntil:

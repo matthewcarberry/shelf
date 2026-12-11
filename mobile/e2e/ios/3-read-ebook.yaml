@@ -1,10 +1,15 @@
 # Opens the test EPUB from the Books tab; it opens in the web reader inside the app.
 appId: com.shelf-stream.shelf
 ---
-- tapOn: "Books"
-- extendedWaitUntil:
-    visible: ".*${EBOOK}.*"
-    timeout: 30000
+# Right after the player closes the app is still refreshing, and a tap can get lost
+# (the last run stayed on the Audio tab), so tap again until the Books list shows.
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn: "Books"
+      - extendedWaitUntil:
+          visible: ".*${EBOOK}.*"
+          timeout: 10000
 - takeScreenshot: 9-books
 - tapOn: ".*${EBOOK}.*"
 - extendedWaitUntil:
