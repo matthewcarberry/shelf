@@ -43,9 +43,17 @@ except Exception as error:
   xcrun simctl spawn booted log show --last 15m --style compact \
     --predicate 'process == "ShelfStreamMobile" AND NOT category CONTAINS "xctest" AND NOT subsystem BEGINSWITH "com.apple.xpc" AND NOT subsystem BEGINSWITH "com.apple.dt"' \
     2> /dev/null > "$out/app-log.txt"
-  grep -iE "error|fault|exception|javascript|react|RNTP|ATS|App Transport|NSURL|crash" "$out/app-log.txt" | tail -80
+  echo "($(wc -l < "$out/app-log.txt") lines; errors and the last lines follow)"
+  grep -iE "error|fault|exception|javascript|react|RNTP|ATS|App Transport|NSURL|crash" "$out/app-log.txt" | tail -60
+  tail -30 "$out/app-log.txt"
+  echo "--- Maestro's report ---"
+  cat "$out"/*.xml 2> /dev/null | grep -iE "failure|error" | cut -c1-1500 | head -20
+  find "$out" -name "maestro.log" -exec tail -40 {} \; 2> /dev/null | cut -c1-400
+  echo "--- Is Shelf running? ---"
+  xcrun simctl spawn booted launchctl list 2> /dev/null | grep -i shelf || echo "No Shelf process."
   echo "--- Crash reports ---"
-  ls -t ~/Library/Logs/DiagnosticReports/ 2> /dev/null | grep -i shelf | head -3 | while read -r f; do head -60 ~/Library/Logs/DiagnosticReports/"$f"; done
+  find ~/Library/Logs/DiagnosticReports "$HOME/Library/Developer/CoreSimulator/Devices/$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1)/data/Library/Logs" \
+    -iname "*ShelfStream*" 2> /dev/null | head -3 | while read -r f; do echo "== $f"; head -80 "$f"; done
   exit 1
 }
 
