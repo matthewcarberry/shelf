@@ -170,6 +170,64 @@ resumed=$(screen_text | tr '|' '\n' | grep -m1 -E '^[0-9]+:[0-9]{2}$' | awk -F: 
 if [ -z "$resumed" ] || [ "$resumed" -lt $((elapsed - 5)) ]; then
   fail "Reopening \"$title\" started at ${resumed:-?}s instead of where it was left (${elapsed}s)."
 fi
+
+# The player is taller than the screen: the cover fills the top and the transport row sits
+# at the bottom edge, only the (taller) Play button showing. Scroll to the end first.
+scroll_down() {
+  local width height
+  read -r width height <<< "$(adb shell wm size | grep -o -E '[0-9]+x[0-9]+' | tail -1 | tr x ' ')"
+  for _ in 1 2; do
+    adb shell input swipe $((width / 2)) $((height * 3 / 4)) $((width / 2)) $((height / 4)) 300
+    sleep 1
+  done
+  sleep 1
+  dump
+}
+
+# 8. Previous track: past 3 seconds it restarts the track; tapped again, it goes back a track.
+scroll_down
+tap_text "Previous track"
+sleep 3
+dump
+restarted=$(screen_text | tr '|' '\n' | grep -m1 -E '^[0-9]+:[0-9]{2}$' | awk -F: '{print $1 * 60 + $2}')
+note "11. Previous restarts the track" "$(screen_text)"
+find_node "Track 2 of 3" > /dev/null || fail "Previous at ${resumed}s left track 2 instead of restarting it."
+if [ -z "$restarted" ] || [ "$restarted" -gt 2 ]; then
+  fail "Previous at ${resumed}s did not go back to 0:00 (shows ${restarted:-?}s)."
+fi
+tap_text "Previous track"
+wait_for "Track 1 of 3" 15 || fail "Previous within the first 3 seconds did not go to the previous track."
+note "12. Previous again goes back a track" "$(screen_text)"
+
+# 9. Playback speed: new books start at 1x, the + button adds 0.1, and the book keeps it.
+scroll_down
+tap_text "Playback speed"
+sleep 2
+scroll_down
+wait_for "Faster" 10 || fail "The speed panel has no + button."
+find_node "1×" > /dev/null || fail "A new book did not start at 1×."
+find_node "0.1×" > /dev/null && find_node "2×" > /dev/null || fail "The speed slider does not run from 0.1× to 2×."
+tap_text "Faster"
+wait_for "1.1×" 10 || fail "The + button did not raise the speed to 1.1×."
+tap_text "Slower"
+sleep 1
+tap_text "Slower"
+wait_for "0.9×" 10 || fail "The - button did not lower the speed to 0.9×."
+shot speed
+note "13. Speed buttons" "$(screen_text)"
+adb shell input keyevent KEYCODE_BACK
+wait_for "$title" 15 || fail "Back did not return to the audiobook list after changing speed."
+tap_text "$title"
+# Previous was tapped while paused, so the server still has the earlier spot; any track will do.
+wait_for "Car playback" 45 || fail "Reopening \"$title\" after changing speed did not show the player."
+sleep 2
+scroll_down
+tap_text "Playback speed"
+sleep 2
+scroll_down
+wait_for "0.9×" 10 || fail "Reopening the book did not keep its 0.9× speed."
+note "14. Speed kept for the book" "$(screen_text)"
+
 adb shell input keyevent KEYCODE_BACK
 wait_for "$title" 15 || fail "Back did not return to the audiobook list after reopening."
 
