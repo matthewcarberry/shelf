@@ -50,6 +50,7 @@ export function LoginScreen({onLogin}: {onLogin: (session: Session) => Promise<v
             autoCorrect={false}
             keyboardType="url"
             testID="server-input"
+            clearButtonMode="while-editing"
             accessibilityLabel="Server address"
             onChangeText={setServer}
             value={server}
