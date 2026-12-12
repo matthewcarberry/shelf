@@ -644,6 +644,10 @@ app.put("/api/me/password", async (req, res, next) => {
       res.status(401).json({ error: "Current password is incorrect" });
       return;
     }
+    if (user.mustChangePassword && newPassword === currentPassword) {
+      res.status(400).json({ error: "Choose a new password that differs from the temporary one" });
+      return;
+    }
 
     const updated = await store.setUserPassword(user.id, await hashPassword(newPassword));
     res.json({ user: updated });
@@ -685,6 +689,27 @@ app.patch("/api/users/:userId", requireAdmin, async (req, res, next) => {
       return;
     }
     res.json({ user });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/users/:userId/reset-password", requireAdmin, async (req, res, next) => {
+  try {
+    // 12 random characters, no look-alikes (0/O, 1/l/I).
+    const alphabet = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let password = "";
+    for (let index = 0; index < 12; index += 1) {
+      password += alphabet[crypto.randomInt(alphabet.length)];
+    }
+    const user = await store.setUserPassword(req.params.userId, await hashPassword(password), {
+      mustChangePassword: true
+    });
+    if (!user) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+    res.json({ user, password });
   } catch (error) {
     next(error);
   }

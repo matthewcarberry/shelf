@@ -260,7 +260,8 @@ function sanitizeUser(user) {
     id: user.id,
     username: user.username,
     displayName: user.displayName,
-    role: user.role
+    role: user.role,
+    mustChangePassword: Boolean(user.mustChangePassword)
   };
 }
 
