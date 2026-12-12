@@ -16,7 +16,7 @@ Shelf Mobile is the shared React Native client for iOS and Android. It connects 
 
 The mobile app requires the mobile authentication and progress endpoints in the adjacent Shelf server source. Deploy the root application before testing the client.
 
-The default coordination endpoint is `https://shelf-stream.com`. A different HTTPS Shelf endpoint can be entered on the login screen. After login, the More screen lists every available server and switches by exchanging a short-lived, server-scoped ticket at the destination node; successful per-server sessions are retained in encrypted device storage. iOS permits local network discovery but intentionally does not allow arbitrary insecure HTTP traffic. Android builds, including the side-loaded release APK, also accept an `http://` address such as `http://192.168.0.83:9191` on the home network; use HTTPS anywhere else.
+The default coordination endpoint is `https://shelf-stream.com`. A different HTTPS Shelf endpoint can be entered on the login screen. After login, the More screen lists every available server and switches by exchanging a short-lived, server-scoped ticket at the destination node; successful per-server sessions are retained in encrypted device storage. Both apps accept an `http://` address such as `http://192.168.0.83:9191` on the home network (iOS allows plain http only to local-network addresses; Android allows it anywhere in release builds); use HTTPS anywhere else.
 
 ## Installing on Android (side-load)
 
@@ -28,6 +28,18 @@ Shelf for Android is not in the Play Store. GitHub builds the APK:
 To install it, open the release page on the phone, tap the `.apk`, and allow your browser to install unknown apps when Android asks. To update, install the newer APK over the old one: sign-in and downloads are kept. That only works while every APK is signed with the same key, so the release key lives in the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Without those secrets the workflow signs with the debug key and says so in a warning; such an APK can't update one signed with the release key (uninstall first).
 
 The APK holds code for 64-bit and 32-bit ARM phones and for x86_64 (emulators and Chromebooks). Each run also installs it on Android 14 and Android 17 emulators, signs in to a test Shelf server started on the runner, opens the Audio tab, plays and pauses a generated audiobook with the native player, and checks that the server saved the listening position; it fails if any step does not work, and keeps screenshots of each step as the `android-smoke-test` artifact.
+
+## Installing on iPhone (side-load)
+
+Every GitHub release carries an unsigned `shelf-X.Y.Z.ipa` next to the APK. It is unsigned on purpose: [Sideloadly](https://sideloadly.io) or [AltStore](https://altstore.io) sign it with your own Apple ID when you install it, which needs no paid developer account. With a free Apple ID the install lasts 7 days and has to be signed again (AltStore can do this automatically while your computer is on).
+
+1. Download `shelf-X.Y.Z.ipa` from the latest release.
+2. Open Sideloadly, plug in your iPhone, drag the `.ipa` in, enter your Apple ID and press Start.
+3. On the iPhone, trust the developer under Settings > General > VPN & Device Management, then open Shelf.
+
+CarPlay needs an entitlement that Apple grants only to paid developer accounts, so a side-loaded copy has no CarPlay. Casting and in-app updates are not in the iPhone app yet.
+
+Each CI run also compiles the app, installs it on an iPhone simulator, signs in to a test Shelf server started on the runner by its network address over http, plays an audiobook for a few minutes while checking the position the server saves, pauses and reopens it where it was left, opens an EPUB in the reader and opens Full Shelf. It fails if any step does not work (Maestro flows in `e2e/ios/`, driven by `scripts/ios-smoke-test.sh`); screenshots are kept as the `ios-smoke-test` artifact.
 
 ## Development
 
