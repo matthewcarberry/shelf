@@ -119,7 +119,15 @@ note "5. Read an e-book" "\"$ebook\" opened in the in-app reader, which laid out
 run_flow 4-full-shelf || fail "Opening Full Shelf (the web app) failed."
 note "6. Full Shelf" "The web app opened inside the app and lists the library."
 
-if ! xcrun simctl spawn booted launchctl list 2> /dev/null | grep -q "$bundle"; then
-  fail "Shelf is no longer running (it may have crashed)."
+# Is Shelf still up? Look at what is on screen: its tab bar is there only while the app is
+# running and in front (a crash drops back to the home screen). Asking the simulator for its
+# process list was unreliable, so that is only printed here, for diagnosis.
+screen=$(maestro hierarchy 2> /dev/null | tr -d '\n')
+echo "Processes: $(ps -axo pid,command | grep -i 'ShelfStreamMobile' | grep -v grep | cut -c1-200 | head -3)"
+if ! { grep -q '"Home"' <<< "$screen" && grep -q '"Audio"' <<< "$screen"; }; then
+  fail "Shelf's tab bar is not on screen after the last flow (it may have crashed)."
+fi
+if ls ~/Library/Logs/DiagnosticReports/ 2> /dev/null | grep -qi "ShelfStreamMobile"; then
+  fail "Shelf wrote a crash report during the check."
 fi
 echo "All iOS checks passed."
