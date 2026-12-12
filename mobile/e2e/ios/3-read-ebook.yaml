@@ -1,0 +1,33 @@
+# Opens the test EPUB from the Books tab; it opens in the web reader inside the app.
+appId: com.shelf-stream.shelf
+---
+# Right after the player closes the app is still refreshing, and a tap can get lost
+# (the last run stayed on the Audio tab), so tap again until the Books list shows.
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn: "Books"
+      - extendedWaitUntil:
+          visible: ".*${EBOOK}.*"
+          timeout: 10000
+- takeScreenshot: 9-books
+- tapOn: ".*${EBOOK}.*"
+- extendedWaitUntil:
+    visible: "Done"
+    timeout: 15000
+# The book's pages sit in an iframe that iOS doesn't expose to the test, so check the
+# reader opened this book and worked out its locations.
+- extendedWaitUntil:
+    visible: "EPUB reader"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: ${EBOOK}
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "Location 1 of \\d+.*"
+    timeout: 60000
+- takeScreenshot: 10-reading
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Books"
+    timeout: 15000

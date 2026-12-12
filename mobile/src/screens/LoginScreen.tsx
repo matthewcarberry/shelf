@@ -49,6 +49,10 @@ export function LoginScreen({onLogin}: {onLogin: (session: Session) => Promise<v
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="url"
+            testID="server-input"
+            clearButtonMode="while-editing"
+            selectTextOnFocus
+            accessibilityLabel="Server address"
             onChangeText={setServer}
             value={server}
             style={styles.input}
@@ -58,12 +62,16 @@ export function LoginScreen({onLogin}: {onLogin: (session: Session) => Promise<v
             autoCapitalize="none"
             autoCorrect={false}
             onChangeText={setUsername}
+            testID="username-input"
+            accessibilityLabel="Username"
             value={username}
             style={styles.input}
           />
           <Text style={styles.label}>Password</Text>
           <TextInput
             onChangeText={setPassword}
+            testID="password-input"
+            accessibilityLabel="Password"
             onSubmitEditing={submit}
             secureTextEntry
             value={password}

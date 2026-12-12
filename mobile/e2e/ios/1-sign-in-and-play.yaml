@@ -1,0 +1,53 @@
+# Signs in to the test server, opens the test audiobook and starts playing it.
+appId: com.shelf-stream.shelf
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: "Sign in"
+    timeout: 60000
+- takeScreenshot: 1-sign-in
+- tapOn:
+    id: "server-input"
+# The field starts with https://shelf-stream.com and selects it all when tapped, so
+# typing replaces it. Check it then holds exactly the test server's address.
+- inputText: ${SERVER}
+- assertVisible:
+    id: "server-input"
+    text: ${SERVER}
+- tapOn:
+    id: "username-input"
+- inputText: ${USERNAME}
+- tapOn:
+    id: "password-input"
+- inputText: ${PASSWORD}
+- tapOn: "Your books and audiobooks, everywhere."
+- takeScreenshot: 2-filled-in
+- tapOn: "Sign in"
+# iOS offers to save the password after signing in.
+- extendedWaitUntil:
+    visible: "Not Now|Audio"
+    timeout: 60000
+- tapOn:
+    text: "Not Now"
+    optional: true
+- extendedWaitUntil:
+    visible: "Audio"
+    timeout: 30000
+- takeScreenshot: 3-home
+- tapOn: "Audio"
+- extendedWaitUntil:
+    visible: ".*${TITLE}.*"
+    timeout: 30000
+- takeScreenshot: 4-audiobooks
+- tapOn: ".*${TITLE}.*"
+- extendedWaitUntil:
+    visible: "Track 1 of 3"
+    timeout: 45000
+- takeScreenshot: 5-player
+- tapOn: "Play"
+- extendedWaitUntil:
+    visible: "Pause"
+    timeout: 15000
+- takeScreenshot: 6-playing

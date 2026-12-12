@@ -1,0 +1,17 @@
+# Opens the full web app from the More tab.
+appId: com.shelf-stream.shelf
+---
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn: "More"
+      - extendedWaitUntil:
+          visible: "Full Shelf.*"
+          timeout: 10000
+- takeScreenshot: 11-more
+- tapOn: "Full Shelf.*"
+- extendedWaitUntil:
+    visible: ".*Smoke Test Audiobook.*"
+    timeout: 60000
+- takeScreenshot: 12-full-shelf
+- tapOn: "Done"
