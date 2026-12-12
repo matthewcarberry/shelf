@@ -82,8 +82,8 @@ android {
         applicationId "com.shelfstream.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 20
-        versionName "0.1.21"
+        versionCode 21
+        versionName "0.2.0"
         // CI's in-app update test builds a copy that reports an older version, so the app
         // offers it the latest GitHub release (-PshelfTestVersionName=0.0.1).
         if (project.hasProperty("shelfTestVersionName")) {
