@@ -119,7 +119,12 @@ note "5. Read an e-book" "\"$ebook\" opened in the in-app reader, which laid out
 run_flow 4-full-shelf || fail "Opening Full Shelf (the web app) failed."
 note "6. Full Shelf" "The web app opened inside the app and lists the library."
 
-if ! xcrun simctl spawn booted launchctl list 2> /dev/null | grep -q "$bundle"; then
+# The simulator's processes show up in the Mac's own process list, which is more reliable
+# than asking the simulator (that list once came back without Shelf while it was running).
+if ! pgrep -f "ShelfStreamMobile.app/ShelfStreamMobile" > /dev/null; then
   fail "Shelf is no longer running (it may have crashed)."
+fi
+if ls ~/Library/Logs/DiagnosticReports/ 2> /dev/null | grep -qi "ShelfStreamMobile"; then
+  fail "Shelf wrote a crash report during the check."
 fi
 echo "All iOS checks passed."
