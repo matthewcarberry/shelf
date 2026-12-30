@@ -6077,3 +6077,48 @@ button.book-details-mark:focus-visible {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
+
+.artwork-dropzone {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 2px dashed var(--line, #5b5b66);
+  border-radius: 12px;
+  color: var(--muted);
+}
+
+.artwork-dropzone.is-dragging {
+  border-color: var(--accent, #6aa7ff);
+  background: rgba(106, 167, 255, 0.1);
+}
+
+.artwork-dropzone > div {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.artwork-dropzone strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artwork-dropzone img {
+  width: 48px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.artwork-dropzone > .secondary-button,
+.artwork-dropzone > .icon-button {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.artwork-dropzone > div > span {
+  white-space: normal;
+}

@@ -3545,6 +3545,44 @@ function ArtworkDialog({
   const [loading, setLoading] = useState(true);
   const [applying, setApplying] = useState(false);
   const [message, setMessage] = useState("");
+  const [customFile, setCustomFile] = useState<File | null>(null);
+  const [customPreview, setCustomPreview] = useState("");
+  const [dragging, setDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const chooseCustomFile = useCallback((file: File | undefined | null) => {
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setMessage("Cover art must be a JPEG, PNG, or WebP image.");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setMessage("Cover art must be 10 MB or smaller.");
+      return;
+    }
+    setMessage("");
+    setSelectedCoverId(null);
+    setCustomFile(file);
+  }, []);
+
+  useEffect(() => {
+    if (!customFile) {
+      setCustomPreview("");
+      return;
+    }
+    const url = URL.createObjectURL(customFile);
+    setCustomPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [customFile]);
+
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const file = Array.from(event.clipboardData?.files || []).find((item) => item.type.startsWith("image/"));
+      if (file) chooseCustomFile(file);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [chooseCustomFile]);
 
   const runSearch = useCallback(async (nextTitle: string, nextAuthor: string) => {
     if (!nextTitle.trim()) {
@@ -3571,11 +3609,11 @@ function ArtworkDialog({
   }, [book.author, book.title, runSearch]);
 
   const handleApply = async () => {
-    if (!selectedCoverId) return;
+    if (!selectedCoverId && !customFile) return;
     setApplying(true);
     setMessage("");
     try {
-      onSaved(await applyBookArtwork(book.id, selectedCoverId));
+      onSaved(customFile ? await updateBookCover(book.id, customFile) : await applyBookArtwork(book.id, selectedCoverId!));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to save artwork.");
       setApplying(false);
@@ -3591,7 +3629,7 @@ function ArtworkDialog({
               <ImagePlus size={23} />
               <h2>Get Artwork</h2>
             </div>
-            <p>Choose a cover from Open Library. Your current artwork will remain until you save a selection.</p>
+            <p>Drop in your own cover or choose one from Open Library. Your current artwork will remain until you save a selection.</p>
           </div>
           <button type="button" className="icon-button" title="Close" disabled={applying} onClick={onClose}>
             <X size={18} />
@@ -3619,6 +3657,46 @@ function ArtworkDialog({
           </button>
         </form>
 
+        <div
+          className={`artwork-dropzone ${dragging ? "is-dragging" : ""} ${customFile ? "has-file" : ""}`}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragging(false);
+            chooseCustomFile(event.dataTransfer.files?.[0]);
+          }}
+        >
+          {customPreview ? <img src={customPreview} alt="Your custom cover" /> : <ImagePlus size={26} />}
+          <div>
+            <strong>{customFile ? customFile.name : "Drag and drop your own cover here"}</strong>
+            <span>
+              {customFile ? "Ready to save. Drop another image to replace it." : "JPEG, PNG, or WebP up to 10 MB. You can also paste an image."}
+            </span>
+          </div>
+          <button type="button" className="secondary-button" disabled={applying} onClick={() => fileInputRef.current?.click()}>
+            Choose file
+          </button>
+          {customFile ? (
+            <button type="button" className="icon-button" title="Remove custom cover" disabled={applying} onClick={() => setCustomFile(null)}>
+              <X size={16} />
+            </button>
+          ) : null}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            hidden
+            onChange={(event) => {
+              chooseCustomFile(event.target.files?.[0]);
+              event.target.value = "";
+            }}
+          />
+        </div>
+
         {message ? <div className="message-bar inline-message">{message}</div> : null}
 
         {loading ? (
@@ -3636,7 +3714,10 @@ function ArtworkDialog({
                     type="button"
                     className="artwork-choice"
                     aria-pressed={selected}
-                    onClick={() => setSelectedCoverId(candidate.coverId)}
+                    onClick={() => {
+                      setSelectedCoverId(candidate.coverId);
+                      setCustomFile(null);
+                    }}
                   >
                     <span className="artwork-image-wrap">
                       <img src={candidate.thumbnailUrl} alt={`Cover for ${candidate.title}`} loading="lazy" />
@@ -3661,7 +3742,7 @@ function ArtworkDialog({
           <button type="button" className="secondary-button" disabled={applying} onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className="primary-button" disabled={!selectedCoverId || applying} onClick={() => void handleApply()}>
+          <button type="button" className="primary-button" disabled={(!selectedCoverId && !customFile) || applying} onClick={() => void handleApply()}>
             {applying ? <Loader2 className="spin" size={18} /> : <ImagePlus size={18} />}
             {applying ? "Saving…" : "Use selected artwork"}
           </button>
