@@ -3001,7 +3001,7 @@ button.player-bar-title:hover strong {
   min-height: 0;
   place-items: center;
   overflow: hidden;
-  background: #000000;
+  background: var(--reader);
 }
 
 .kindle-reader-shell .viewer-frame {
@@ -3017,7 +3017,6 @@ button.player-bar-title:hover strong {
 
 .reader-content-frame {
   justify-self: center;
-  max-width: 1240px;
   background: var(--reader);
 }
 

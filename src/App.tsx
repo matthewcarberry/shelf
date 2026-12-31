@@ -7876,18 +7876,29 @@ async function renderEpubSection(
         text-align: ${preferences.alignment};
       }
       * { box-sizing: border-box; }
-      #epub-flow {
+      /* The viewport clips the paginated columns, so slivers of the previous and next
+         pages never show in the margins. The flow inside is shifted page by page. */
+      #epub-viewport {
         --page-gap: 76px;
         --page-width: calc(100vw - ${margins.horizontal * 2}px);
         width: var(--page-width);
         height: calc(100vh - 114px);
         margin: 42px ${margins.horizontal}px 72px;
+        overflow: hidden;
+        overflow: clip;
+      }
+      #epub-flow {
+        width: 100%;
+        height: 100%;
+        margin: 0;
         overflow: visible;
         column-width: var(--page-width);
         column-gap: var(--page-gap);
+        column-fill: auto;
         transform: translateX(calc(var(--epub-page-offset, 0px) * -1));
         transition: transform 120ms ease-out;
       }
+      #epub-flow > :first-child { margin-top: 0; }
       #epub-flow > * {
         max-width: 72ch;
         margin-left: auto;
@@ -7898,26 +7909,26 @@ async function renderEpubSection(
       a { color: ${linkColor}; }
       ::selection { background: #f2b84b; color: #000000; }
       @media (max-width: 720px) {
-        #epub-flow {
+        #epub-viewport {
           --page-gap: 36px;
           --page-width: calc(100vw - ${margins.mobile * 2}px);
-          width: calc(100vw - ${margins.mobile * 2}px);
           height: calc(100vh - 64px);
           margin: 24px ${margins.mobile}px 40px;
-          column-width: var(--page-width);
-          column-gap: var(--page-gap);
         }
       }
       ${spreadMedia ? `@media ${spreadMedia} {
-        #epub-flow {
-          --page-gap: 42px;
-          --page-width: calc((100vw - ${margins.spreadHorizontal * 2}px - var(--page-gap)) / 2);
+        #epub-viewport {
+          --page-gap: 48px;
+          --side: max(${margins.spreadHorizontal}px, 5vw);
+          --page-width: calc((100vw - var(--side) * 2 - var(--page-gap)) / 2);
           width: calc(var(--page-width) + var(--page-width) + var(--page-gap));
-          margin: 42px ${margins.spreadHorizontal}px 72px;
+          height: calc(100vh - 64px);
+          margin: 28px var(--side) 36px;
         }
+        #epub-flow > * { max-width: none; }
       }
       @media ${spreadMedia} and (max-width: 720px) {
-        #epub-flow {
+        #epub-viewport {
           --page-gap: 36px;
           --page-width: calc((100vw - ${margins.mobile * 2}px - var(--page-gap)) / 2);
           margin: 24px ${margins.mobile}px 40px;
@@ -7925,7 +7936,7 @@ async function renderEpubSection(
       }` : ""}
     </style>
   </head>
-  <body><main id="epub-flow" data-layout="${preferences.pageLayout}">${body?.innerHTML || ""}</main></body>
+  <body><div id="epub-viewport"><main id="epub-flow" data-layout="${preferences.pageLayout}">${body?.innerHTML || ""}</main></div></body>
 </html>`;
 }
 
